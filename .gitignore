@@ -8,3 +8,5 @@ docs/screenshots/stage1/*.tmp
 .runtime/
 docs/verification-profile/
 saves/
+
+release-pack/

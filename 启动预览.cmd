@@ -2,14 +2,14 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 if exist "%~dp0node_modules\electron\dist\electron.exe" (
-  echo 正在构建 M3 通勤与运营系统...
+  echo 正在构建深圳地铁城市沙盘...
   call npm run build
   if errorlevel 1 goto failed
   start "" /d "%~dp0" "%~dp0node_modules\electron\dist\electron.exe" --no-sandbox "%~dp0"
   exit /b 0
 )
-if exist "%~dp0release\ShenzhenSubwayBuilder\ShenzhenSubwayBuilder.exe" (
-  start "" /d "%~dp0" "%~dp0release\ShenzhenSubwayBuilder\ShenzhenSubwayBuilder.exe" --no-sandbox
+if exist "%~dp0release-pack\ShenzhenSubwayBuilder\ShenzhenSubwayBuilder.exe" (
+  start "" /d "%~dp0" "%~dp0release-pack\ShenzhenSubwayBuilder\ShenzhenSubwayBuilder.exe" --no-sandbox
   exit /b 0
 )
 echo 请先在本目录运行 npm install，再重新启动预览。

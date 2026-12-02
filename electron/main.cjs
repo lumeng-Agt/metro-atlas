@@ -3,7 +3,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
 protocol.registerSchemesAsPrivileged([{scheme:'metro',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
-const workspace=app.isPackaged?path.resolve(path.dirname(process.execPath),'../..'):path.resolve(__dirname,'..');
+const workspace=app.isPackaged?path.dirname(process.execPath):path.resolve(__dirname,'..');
 const userData=process.env.SZ_USER_DATA||path.join(workspace,'.runtime');fs.mkdirSync(userData,{recursive:true});app.setPath('userData',userData);
 app.commandLine.appendSwitch('disable-features','HardwareMediaKeyHandling');
 app.whenReady().then(()=>{

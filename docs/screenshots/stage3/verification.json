@@ -1,0 +1,48 @@
+{
+  "1998": {
+    "lines": 0,
+    "stations": 0
+  },
+  "2004": {
+    "lines": 2,
+    "stations": 19
+  },
+  "2011": {
+    "lines": 5,
+    "stations": 131
+  },
+  "2016": {
+    "lines": 8,
+    "stations": 198
+  },
+  "2026": {
+    "lines": 17,
+    "stations": 433
+  },
+  "checks": [
+    "1998 snapshot 0 routes",
+    "2004 snapshot 2 routes",
+    "2011 snapshot 5 routes",
+    "2016 snapshot 8 routes",
+    "2026 snapshot 17 routes",
+    "click train opens follow tour",
+    "history card imports runnable draft into B without spending",
+    "sixty-minute parallel dashboard displays both adoption buttons",
+    "adoption creates an uncompleted capital project",
+    "named save roundtrip",
+    "corrupt primary save falls back to previous valid backup",
+    "no remote requests",
+    "no worker errors",
+    "no runtime errors"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "screenshots": [
+    "01-five-era-main-menu.png",
+    "04-2026-network-takeover.png",
+    "03-tod-capex-opex-ledgers.png",
+    "05-follow-train-announcement.png",
+    "02-ab-historical-plan-comparison.png"
+  ],
+  "comparison": "PARALLEL SHENZHEN / 07:00—08:00\nA / B 高峰同台 PK\n\n同一时刻出发 · 同一城市需求与运营配置 · 与现状基线比较\n\n关闭\n方案 A\n¥0 亿\n\n预计工期 0 个月\n\n盾构 / 高架\n0 / 0 亿\n拆迁 / 站体配线\n0 / 0 亿\n车辆 / 基地 / 通道\n0 / 0 / 0 亿\n新增轨道客流\n0 人\n轨道分担率变化\n0.00 个百分点\n全网平均通勤下降\n0.00 分钟\n最大换乘站候车积压\n0 人\n预计日净运营现金流\n0 万元\nTOD 回本周期\n20.8 年\n人数守恒\n115200 = 115200\n采纳方案 A 正式动工\n方案 B\n¥161.662 亿\n\n预计工期 17 个月\n\n盾构 / 高架\n139.166 / 0 亿\n拆迁 / 站体配线\n0 / 20.4 亿\n车辆 / 基地 / 通道\n0.96 / 1.136 / 0 亿\n新增轨道客流\n3120 人\n轨道分担率变化\n2.71 个百分点\n全网平均通勤下降\n0.13 分钟\n最大换乘站候车积压\n120 人\n预计日净运营现金流\n-30.091 万元\nTOD 回本周期\n20.2 年\n人数守恒\n115200 = 115200\n采纳方案 B 正式动工"
+}

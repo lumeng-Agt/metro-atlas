@@ -1,0 +1,24 @@
+import {create} from 'zustand';
+import {useStore} from '../store';
+import {useOperations} from '../simulation/client';
+import {blank,totals} from '../engine';
+import {newCampaign,validateSave,combine,adopt,advance,addTod,book,type Campaign} from './model';
+import type {HistoryData,Blueprint} from '../types';
+import type {Schedule} from '../simulation/types';
+interface State {game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number)=>void;switchBranch:(id:'A'|'B')=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:()=>void;tod:(id:string)=>void;bond:()=>void}
+let loading=false;
+function display(c:Campaign,planning=true){loading=true;useStore.setState({blueprint:planning?c.drafts[c.active]:c.network,year:c.year,selection:null,activeLine:null,past:[],future:[],tool:'select',ghost:false});useOperations.setState({enabled:!planning,schedules:c.schedules as Schedule[],speed:0,followMode:false});loading=false;}
+export const useCampaign=create<State>((set,get)=>({game:null,menu:true,panel:'none',planning:true,error:'',set:p=>set(p),start:(h,y)=>{const c=newCampaign(h,y),planning=y===1998;display(c,planning);set({game:c,menu:false,planning,error:''});},switchBranch:id=>{const c=structuredClone(get().game!);c.active=id;display(c);set({game:c,planning:true});},mutate:fn=>{try{const c=structuredClone(get().game!);fn(c);const previous=get().game!;if(JSON.stringify(c.network)===JSON.stringify(previous.network))c.network=previous.network;set({game:c,error:''});}catch(e){set({error:(e as Error).message});}},restore:v=>{const c=validateSave(v);c.operatingHour=0;display(c);set({game:c,menu:false,planning:true,error:''});},adopt:id=>{get().mutate(c=>adopt(c,c.drafts[id]));const c=get().game!;display(c,false);set({planning:false});},advance:()=>{get().mutate(c=>advance(c,0,useOperations.getState().snapshot?.stationTraffic||{}));const c=get().game!;display(c,get().planning);},tod:id=>get().mutate(c=>addTod(c,id)),bond:()=>get().mutate(c=>{c.debt+=100;book(c,'融资','20 年期城建债券 · 发行',100);})}));
+useStore.subscribe((s,p)=>{const g=useCampaign.getState();if(!loading&&g.game&&s.blueprint!==p.blueprint){if(g.planning)g.mutate(c=>{c.drafts[c.active]=s.blueprint;});else{const cost=Math.max(0,totals(s.blueprint).cost-totals(p.blueprint).cost);g.mutate(c=>{if(cost>0)c.projects.push({id:crypto.randomUUID(),name:'既有线换乘与站厅改造',blueprint:s.blueprint,cost,paid:0,months:3,elapsed:0,replacement:true});});loading=true;useStore.setState({blueprint:g.game.network});loading=false;}}});
+export function showNetwork(){const g=useCampaign.getState();if(!g.game)return;display(g.game,false);g.set({planning:false});}
+export function importDraft(b:Blueprint){const g=useCampaign.getState();g.mutate(c=>{c.drafts.B=b;c.active='B';});display(useCampaign.getState().game!);g.set({planning:true});}
+let timer:ReturnType<typeof setTimeout>;
+export function saveSlot(name:string){const c=useCampaign.getState().game;if(!c)return;const value=JSON.stringify({...c,schedules:useOperations.getState().schedules}),key='sz-save3-'+name,old=localStorage.getItem(key);if(old){try{validateSave(JSON.parse(old));localStorage.setItem(key+'-backup',old);}catch{}}localStorage.setItem(key,value);}
+export function loadSlot(name:string){const key='sz-save3-'+name;try{useCampaign.getState().restore(JSON.parse(localStorage.getItem(key)||'null'));}catch(e){const backup=localStorage.getItem(key+'-backup');if(!backup)throw e;useCampaign.getState().restore(JSON.parse(backup));useCampaign.setState({error:'主存档损坏，已恢复上一份有效备份'});}}
+useCampaign.subscribe((s,p)=>{if(s.game&&s.game!==p.game){clearTimeout(timer);timer=setTimeout(()=>{try{saveSlot('自动保存');}catch{useCampaign.setState({error:'自动保存失败，请导出存档'});}},800);}});
+export function operativeBlueprint():Blueprint {const g=useCampaign.getState();return g.game?g.game.network:useStore.getState().blueprint;}
+export const blankDraft=blank;
+window.__SZ_CAMPAIGN={state:useCampaign.getState,start:(h,y)=>useCampaign.getState().start(h,y),importDraft,showNetwork,saveSlot,loadSlot};
+declare global {interface Window {__SZ_CAMPAIGN: {state:typeof useCampaign.getState;start:(h:HistoryData,y:number)=>void;importDraft:typeof importDraft;showNetwork:typeof showNetwork;saveSlot:typeof saveSlot;loadSlot:typeof loadSlot}}}
+
+queueMicrotask(()=>useOperations.subscribe((s,p)=>{if(loading||s.schedules===p.schedules)return;const g=useCampaign.getState();if(!g.game)return;const purchase=s.schedules.reduce((n,v)=>n+Math.max(0,v.purchased-(p.schedules.find(x=>x.lineId===v.lineId)?.purchased??12)),0)*.08;if(purchase){if(!g.game.infinite&&g.game.cash<purchase){loading=true;useOperations.setState({schedules:p.schedules});loading=false;g.set({error:'购车资金不足，请发行城建债券'});}else g.mutate(c=>{book(c,'CAPEX','购置新列车',-purchase);c.schedules=s.schedules;});}else g.mutate(c=>{c.schedules=s.schedules;});}));

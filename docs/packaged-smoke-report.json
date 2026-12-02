@@ -1,12 +1,12 @@
 {
   "packaged": true,
-  "version": "0.2.0",
-  "appPath": "D:\\gam1\\shenzhen-subway-builder\\release\\ShenzhenSubwayBuilder\\resources\\app",
-  "userData": "D:\\gam1\\shenzhen-subway-builder\\docs\\verification-profile\\package-1796201603290",
+  "version": "1.0.0-alpha",
+  "appPath": "D:\\gam1\\shenzhen-subway-builder\\release-pack\\ShenzhenSubwayBuilder\\resources\\app",
+  "userData": "D:\\gam1\\shenzhen-subway-builder\\docs\\verification-profile\\package-1796204859412",
   "offline": true,
   "errors": [],
   "externalRequests": [],
-  "history1992": true,
+  "fiveEraMainMenu": true,
   "viewport": [
     1600,
     980

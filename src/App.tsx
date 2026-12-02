@@ -1,24 +1,27 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {TrainFront,Plus,MousePointer2,Route,Waypoints,Warehouse,Undo2,Redo2,Download,FolderOpen,Sun,Moon,Layers3,ScanLine,X,ArrowUpRight,Volume2,MapPin,ChevronRight,Check,Maximize,Compass,Settings2,GitBranch,CornerDownRight,Trash2,Info,Search,Landmark,MoveUpRight} from 'lucide-react';
+import Stage3 from './campaign/Stage3';
 import MapView from './MapView';
 import Operations from './Operations';
 import {startSimulation,useOperations} from './simulation/client';
 import {setStationNames} from './engine';
 import {useStore} from './store';
 import type {HistoryData,EngineeringData,HistoryRecord,Point,Formation,Method,Trackwork} from './types';
-import {FORMATIONS,METHODS,TRACKS,setEngineering,totals,evaluateSegment,transferStatus,pathLength,area,depotCapacity,dateForYear} from './engine';
+import {FORMATIONS,METHODS,TRACKS,curve,setEngineering,totals,evaluateSegment,transferStatus,pathLength,area,depotCapacity,dateForYear} from './engine';
 const money=(n:number)=>n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const colors=['#72efd0','#ffb96b','#9da9ff','#ff7b96','#70caff','#d3a5f7'];
 export default function App(){
  const operations=useOperations();
+ const [engineering,setEngineeringState]=useState<EngineeringData|null>(null);
  const s=useStore(),file=useRef<HTMLInputElement>(null);
  const [history,setHistory]=useState<HistoryData|null>(null),[error,setError]=useState(''),[tab,setTab]=useState<'build'|'history'>('build'),[search,setSearch]=useState(''),[pitch,setPitch]=useState(48),[audioState,setAudioState]=useState(''),[showHelp,setShowHelp]=useState(false),[archiveFilter,setArchiveFilter]=useState('all');
  const audio=useRef<HTMLAudioElement|null>(null);
  const [dragMetrics,setDragMetrics]=useState<ReturnType<typeof totals>|null>(null);
  const archive=useMemo<HistoryRecord[]>(()=>history?[...history.records,...history.events.filter(e=>!history.records.some(r=>r.eventId===e.id)).map(e=>({...e,id:e.id+':event',eventId:e.id,name:e.title,color:'#9fb3bd',precision:'no_build_geometry',stations:[]}))].sort((a,b)=>a.date.localeCompare(b.date)):[],[history]);
- useEffect(()=>{let canceled=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([h,e])=>{if(!canceled){setEngineering(e as EngineeringData);setStationNames((h as HistoryData).records.flatMap(r=>r.stations));startSimulation((e as EngineeringData).buildings,(e as EngineeringData).roads);setHistory(h as HistoryData);}}).catch(e=>setError(String(e)));return()=>{canceled=true;};},[]);
+ useEffect(()=>{let canceled=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([h,e])=>{if(!canceled){setEngineering(e as EngineeringData);setEngineeringState(e as EngineeringData);setStationNames((h as HistoryData).records.flatMap(r=>r.stations));startSimulation((e as EngineeringData).buildings,(e as EngineeringData).roads);setHistory(h as HistoryData);}}).catch(e=>setError(String(e)));return()=>{canceled=true;};},[]);
  useEffect(()=>{const fn=(e:KeyboardEvent)=>{if((e.target as HTMLElement).matches('input,textarea,select'))return;const st=useStore.getState();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?st.redo():st.undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();st.redo();}else if(e.key==='Enter')st.finish();else if(e.key==='Escape'){st.set({tool:'select',depotDraft:[],passageStart:null,selection:null});}else if(e.key.toLowerCase()==='b')st.newLine();else if(e.key.toLowerCase()==='v')st.set({tool:'select'});else if(e.key.toLowerCase()==='x')st.set({xray:!st.xray});};window.addEventListener('keydown',fn);const metrics=(e:Event)=>setDragMetrics((e as CustomEvent).detail);window.addEventListener('sz-preview',metrics);return()=>{window.removeEventListener('keydown',fn);window.removeEventListener('sz-preview',metrics);};},[]);
  const total=useMemo(()=>totals(s.blueprint),[s.blueprint,history]);const metrics=dragMetrics||total;
+ const lineLengths=useMemo(()=>new Map(s.blueprint.lines.map(l=>[l.id,l.segments.reduce((sum,seg)=>sum+curve(l,seg).length,0)])),[s.blueprint]);
  const activeLine=s.blueprint.lines.find(l=>l.id===s.activeLine);
  const selectedStation=s.selection?.kind==='station'?s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===s.selection?.id):undefined;
  const selectedLine=s.blueprint.lines.find(l=>l.stations.some(st=>st.id===s.selection?.id)||l.segments.some(sg=>sg.id===s.selection?.id));
@@ -38,10 +41,10 @@ export default function App(){
  const stationCount=s.blueprint.lines.reduce((sum,l)=>sum+l.stations.length,0);
  if(error)return <div className="fatal"><h1>本地资源加载失败</h1><p>{error}</p><p>请运行启动预览.cmd，或重新编译数据。</p></div>;
  return <div className={`app ${s.theme} ${operations.enabled?"operating":""}`}>
-  {history&&<MapView history={history}/>}<Operations/>
+  {history&&<MapView history={history}/>}<Operations/>{history&&engineering&&<Stage3 history={history} engineering={engineering}/>}
   <header className="topbar glass">
    <div className="brand-mark"><TrainFront size={23}/></div><div className="brand"><strong>造一座地铁<span>：深圳</span></strong><small>SHENZHEN SUBWAY BUILDER</small></div>
-   <div className="header-divider"/><div className="project-name"><span className="live-dot"/>自由建造<span className="phase">M1 + M2 + M3</span></div>
+   <div className="header-divider"/><div className="project-name"><span className="live-dot"/>自由建造<span className="phase">M4 + M5</span></div>
    <div className="top-actions"><span className="offline"><i/>本地离线</span><button title="操作指南" aria-label="操作指南" onClick={()=>setShowHelp(!showHelp)}><Info size={17}/></button><button title="切换浅色工程图" aria-label="切换主题" onClick={()=>s.set({theme:s.theme==='dark'?'light':'dark'})}>{s.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><div className="header-divider"/><button title="读取蓝图 JSON" aria-label="读取蓝图" onClick={()=>file.current?.click()}><FolderOpen size={17}/><span>读取</span></button><button className="export" onClick={save}><Download size={16}/>导出蓝图</button></div>
    <input type="file" ref={file} accept=".json,application/json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];if(f)try{s.load(JSON.parse(await f.text()));}catch(err){s.set({notice:'读取失败：'+(err as Error).message});}e.target.value='';}}/>
   </header>
@@ -58,7 +61,7 @@ export default function App(){
     <div className="network-head"><span>我的线网</span><small>{s.blueprint.lines.length} 条线 · {stationCount} 座站</small></div>
     <div className="network-list">{!s.blueprint.lines.length?<div className="empty-network"><Waypoints size={31}/><strong>第一站，由你决定</strong><p>从深南大道到深圳湾<br/>画出属于你的轨道网络。</p></div>:s.blueprint.lines.map(l=><div key={l.id} className={'line-card '+(s.activeLine===l.id?'selected-line':'')}>
      <div className="line-card-head"><i style={{background:l.color}}/><button onClick={()=>{s.set({activeLine:l.id});if(l.stations[0])window.__SZ_MAP?.easeTo({center:l.stations[0].position,zoom:13,padding:{right:0,left:0,top:0,bottom:0}});}}>{l.name}</button><small>{l.formation}</small><button className="small-icon" title="删除此线路" onClick={()=>{s.edit(b=>{const ids=new Set(l.stations.map(st=>st.id));b.lines=b.lines.filter(v=>v.id!==l.id);b.passages=b.passages.filter(p=>!ids.has(p.from)&&!ids.has(p.to||''));b.depots.forEach(d=>{if(d.connection&&ids.has(d.connection.stationId))delete d.connection;});});s.set({activeLine:null,selection:null,tool:'select'});}}><Trash2 size={12}/></button></div>
-     <div className="line-stats">{l.stations.length} 站 <span>·</span> {(l.segments.reduce((sum,sg)=>sum+evaluateSegment(l,sg).length,0)/1000).toFixed(2)} km<button onClick={()=>s.set({tool:'build',activeLine:l.id,selection:null,notice:'连续点击地图，延伸当前线路'})}>延伸 <ArrowUpRight size={12}/></button></div>
+     <div className="line-stats">{l.stations.length} 站 <span>·</span> {((lineLengths.get(l.id)||0)/1000).toFixed(2)} km<button onClick={()=>s.set({tool:'build',activeLine:l.id,selection:null,notice:'连续点击地图，延伸当前线路'})}>延伸 <ArrowUpRight size={12}/></button></div>
      {l.stations.map((st,i)=><button key={st.id} className={'station-row '+(selectedStation?.id===st.id?'current':'')} onClick={()=>stationSelect(st.id)}><span className="station-node" style={{borderColor:l.color}}/><span>{st.name}</span>{(i===0||i===l.stations.length-1)&&<small>终点</small>}<ChevronRight size={12}/></button>)}
     </div>)}</div>
     <div className="left-bottom"><span className="live-dot"/>蓝图自动保存在本机<small>每次编辑，自动保存</small></div>

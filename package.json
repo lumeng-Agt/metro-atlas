@@ -1,6 +1,6 @@
 {
   "name": "shenzhen-subway-builder",
-  "version": "0.2.0",
+  "version": "1.0.0-alpha",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -13,6 +13,7 @@
     "test": "vitest run",
     "verify": "node tools/verify.mjs",
     "package": "node tools/package.mjs",
+    "verify:stage3": "node tools/verify-stage3.mjs",
     "verify:stage2": "node tools/verify-stage2.mjs"
   },
   "dependencies": {

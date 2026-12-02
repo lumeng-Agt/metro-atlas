@@ -33,7 +33,7 @@ export default function MapView({history}:{history:HistoryData}){
    if(s.ghost&&zoom>11.7){const seen=new Set<string>();for(const r of hr.filter(r=>r.status==='operated').reverse())for(const st of r.stations){if(seen.has(st.name))continue;seen.add(st.name);label(st.position,st.name,11,p.text,false,-13,400,true);}}
    const bp=preview||s.blueprint;
    for(const l of bp.lines){for(const st of l.stations){label(st.position,st.name,12,l.color,true,-22,600,true);if(s.xray&&zoom>14.3){st.exits.forEach((p,i)=>label(p,'ABCD'[i]+' 出口',10,'#a9e6f4',true));if(st.trackwork!=='none')label(st.position,TRACKS[st.trackwork],10,'#edc978',true,23);}}
-    for(const sg of l.segments){const v=curve(l,sg),p=v.points[32];label(p,`R ${v.radius>99999?'∞':Math.round(v.radius)+'m'}  ·  ${v.speed} km/h`,11,l.color,true,16,500,true);}}
+    if(!(useOperations.getState().enabled&&!s.xray&&s.tool==='select'))for(const sg of l.segments){const v=curve(l,sg),p=v.points[32];label(p,`R ${v.radius>99999?'∞':Math.round(v.radius)+'m'}  ·  ${v.speed} km/h`,11,l.color,true,16,500,true);}}
    if(s.xray&&s.tool==='select'){const selected=bp.lines.flatMap(l=>l.stations).find(st=>st.id===s.selection?.id);if(selected&&zoom>14){const rotation=offset(selected.position,Math.cos(selected.angle*Math.PI/180)*(selected.platform/2+45),Math.sin(selected.angle*Math.PI/180)*(selected.platform/2+45));label(rotation,'↻',17,'#eac77a',true,-18);}}
    for(const d of bp.depots){label(d.polygon[0],d.name,12,'#ddc18a',true);}
    for(const p of bp.passages)label(p.points.at(-1)!,p.kind==='transfer'?'付费区换乘':'无障碍出入口',10,p.kind==='transfer'?'#cfafff':'#9bdff5',true,17,400,true);
@@ -89,7 +89,7 @@ export default function MapView({history}:{history:HistoryData}){
     m.addLayer({id:'hall-fill',type:'fill',source:'halls',filter:['!=','kind','coverage'],paint:{'fill-color':['get','color'],'fill-opacity':.3}});
     m.addLayer({id:'hall-outline',type:'line',source:'halls',filter:['!=','kind','coverage'],paint:{'line-color':['get','color'],'line-width':['match',['get','kind'],'demolition',2,1.5]}});
     m.addLayer({id:'rail-shadow',type:'line',source:'blueprint',filter:['==','kind','rail'],paint:{'line-color':['get','color'],'line-width':16,'line-opacity':.1,'line-blur':6}});
-    m.addLayer({id:'rail',type:'line',source:'blueprint',filter:['==','kind','rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':.95}});
+    m.addLayer({id:'rail',type:'line',source:'blueprint',filter:['==','kind','rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':['case',['==',['get','method'],'tunnel'],.60,.95]}});
     m.addLayer({id:'guide',type:'line',source:'blueprint',filter:['==','kind','guide'],paint:{'line-color':['get','color'],'line-dasharray':[2,2],'line-width':1.5}});
     m.addLayer({id:'passage',type:'line',source:'blueprint',filter:['in','kind','entrance','transfer','depot-link'],paint:{'line-color':['get','color'],'line-width':['match',['get','kind'],'transfer',5,2.5],'line-dasharray':[2,1]}});
     m.addLayer({id:'detail',type:'line',source:'blueprint',filter:['==','kind','detail'],minzoom:13.5,paint:{'line-color':['get','color'],'line-width':1.6}});
@@ -103,7 +103,7 @@ export default function MapView({history}:{history:HistoryData}){
   const hit=(e:MapMouseEvent,layers:string[])=>m.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:layers.filter(id=>m.getLayer(id))})[0];
   const select=(kind:'station'|'segment'|'depot',id:string)=>{const s=useStore.getState();s.set({selection:{kind,id},xray:true,tool:'select',notice:kind==='station'?'站厅精修 · 拖动金色旋转点 · 从站厅拉出通道':kind==='segment'?'区间精修 · 拖动青色控制点调整曲线':'车辆段 · 连接正线以启用驻车位'});if(kind==='station'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===id);if(st)m.easeTo({center:st.position,zoom:15.35,pitch:40,duration:700,padding:{top:0,bottom:0,left:0,right:300}});}};
   m.on('click',e=>{const s=useStore.getState(),p:Point=[e.lngLat.lng,e.lngLat.lat];if(!m.getSource('blueprint'))return;
-   if(s.tool==='select'&&useOperations.getState().enabled&&(useOperations.getState().followMode||useOperations.getState().layer==='iso'))return;
+   if(s.tool==='select'&&useOperations.getState().enabled){const snap=useOperations.getState().snapshot,tr=snap?.trains;if(tr)for(let i=0;i<tr.length;i+=8){const q=m.project([tr[i+1],tr[i+2]]);if(Math.hypot(q.x-e.point.x,q.y-e.point.y)<20)return;}if(useOperations.getState().followMode||useOperations.getState().layer==='iso')return;}
    if(s.tool==='build'){s.addStation(p);return;}
    if(s.tool==='depot'){s.set({depotDraft:[...s.depotDraft,p],notice:`车辆段已圈 ${s.depotDraft.length+1} 点 · Enter 闭合 · 右键撤回顶点`});return;}
    const station=hit(e,['stations','hall-fill']);
