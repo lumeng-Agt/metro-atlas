@@ -91,3 +91,7 @@ export function validateBlueprint(value:unknown):Blueprint{
  for(const d of b.depots){id(d.id);if(typeof d.name!=='string'||!Array.isArray(d.polygon)||d.polygon.length<3||d.polygon.length>100)throw Error('车辆段多边形无效');d.polygon.forEach(pt);if(area(d.polygon)<100)throw Error('车辆段面积过小');if(d.connection){if(!stationIds.has(d.connection.stationId))throw Error('车辆段接轨引用无效');pt(d.connection.point);}}
  return structuredClone(b);
 }
+
+let namingStations:{name:string;position:Point}[]=[];
+export function setStationNames(stations:{name:string;position:Point}[]){namingStations=stations;}
+export function nearbyStationName(p:Point,stations:{name:string;position:Point}[]){return [...stations,...namingStations].map(s=>({s,d:distance(p,s.position)})).filter(v=>v.d<200).sort((a,b)=>a.d-b.d)[0]?.s.name;}

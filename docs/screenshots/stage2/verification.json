@@ -1,0 +1,92 @@
+{
+  "checks": [
+    "Worker independently advances populated simulation",
+    "1x main thread animation remains responsive",
+    "30x main thread animation remains responsive",
+    "120x main thread animation remains responsive",
+    "240x main thread animation remains responsive",
+    "live snapshot passenger conservation",
+    "trains operate on player blueprint",
+    "15/30/45 minute reachability received from Worker",
+    "commuter chain contains real live phases",
+    "no remote network access",
+    "no browser or worker errors"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "screenshots": [
+    "01-peak-trains-section-flow.png",
+    "02-short-express-scheduling-delays.png",
+    "03-physical-isochrones-covered-buildings.png",
+    "04-800m-building-coverage.png",
+    "05-follow-commuter.png"
+  ],
+  "frameSamples": {
+    "1": {
+      "frames": 204,
+      "p95Ms": 12.5,
+      "maxMs": 41.70000000000073
+    },
+    "30": {
+      "frames": 231,
+      "p95Ms": 8.299999999999272,
+      "maxMs": 37.5
+    },
+    "120": {
+      "frames": 221,
+      "p95Ms": 8.300000000001091,
+      "maxMs": 75.10000000000036
+    },
+    "240": {
+      "frames": 220,
+      "p95Ms": 8.299999999999272,
+      "maxMs": 54.20000000000073
+    }
+  },
+  "summary": {
+    "stats": {
+      "generated": 81600,
+      "walk": 2520,
+      "queue": 4800,
+      "ride": 360,
+      "transfer": 0,
+      "arrived": 240,
+      "ground": 73680,
+      "railChosen": 7920,
+      "share": 9.705882352941178,
+      "buildingCoverage": 4.917143631977848,
+      "populationCoverage": 6.89033763023264
+    },
+    "lines": [
+      {
+        "id": "demo1",
+        "name": "深南通勤线",
+        "trains": 12,
+        "slots": 12,
+        "punctuality": 58.333333333333336,
+        "peakLoad": 12.903225806451612,
+        "bottleneck": "华强路",
+        "waiting": 720,
+        "delay": 183.57142857142856,
+        "headway": 150,
+        "error": ""
+      },
+      {
+        "id": "demo2",
+        "name": "龙华中轴线",
+        "trains": 12,
+        "slots": 12,
+        "punctuality": 100,
+        "peakLoad": 19.35483870967742,
+        "bottleneck": "上梅林",
+        "waiting": 480,
+        "delay": 53.57142857142857,
+        "headway": 150,
+        "error": ""
+      }
+    ],
+    "computeMs": 0.10000000149011612,
+    "debt": 0.9546999998241787,
+    "time": 27757
+  }
+}

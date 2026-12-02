@@ -1,18 +1,22 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {TrainFront,Plus,MousePointer2,Route,Waypoints,Warehouse,Undo2,Redo2,Download,FolderOpen,Sun,Moon,Layers3,ScanLine,X,ArrowUpRight,Volume2,MapPin,ChevronRight,Check,Maximize,Compass,Settings2,GitBranch,CornerDownRight,Trash2,Info,Search,Landmark,MoveUpRight} from 'lucide-react';
 import MapView from './MapView';
+import Operations from './Operations';
+import {startSimulation,useOperations} from './simulation/client';
+import {setStationNames} from './engine';
 import {useStore} from './store';
 import type {HistoryData,EngineeringData,HistoryRecord,Point,Formation,Method,Trackwork} from './types';
 import {FORMATIONS,METHODS,TRACKS,setEngineering,totals,evaluateSegment,transferStatus,pathLength,area,depotCapacity,dateForYear} from './engine';
 const money=(n:number)=>n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const colors=['#72efd0','#ffb96b','#9da9ff','#ff7b96','#70caff','#d3a5f7'];
 export default function App(){
+ const operations=useOperations();
  const s=useStore(),file=useRef<HTMLInputElement>(null);
  const [history,setHistory]=useState<HistoryData|null>(null),[error,setError]=useState(''),[tab,setTab]=useState<'build'|'history'>('build'),[search,setSearch]=useState(''),[pitch,setPitch]=useState(48),[audioState,setAudioState]=useState(''),[showHelp,setShowHelp]=useState(false),[archiveFilter,setArchiveFilter]=useState('all');
  const audio=useRef<HTMLAudioElement|null>(null);
  const [dragMetrics,setDragMetrics]=useState<ReturnType<typeof totals>|null>(null);
  const archive=useMemo<HistoryRecord[]>(()=>history?[...history.records,...history.events.filter(e=>!history.records.some(r=>r.eventId===e.id)).map(e=>({...e,id:e.id+':event',eventId:e.id,name:e.title,color:'#9fb3bd',precision:'no_build_geometry',stations:[]}))].sort((a,b)=>a.date.localeCompare(b.date)):[],[history]);
- useEffect(()=>{let canceled=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([h,e])=>{if(!canceled){setEngineering(e as EngineeringData);setHistory(h as HistoryData);}}).catch(e=>setError(String(e)));return()=>{canceled=true;};},[]);
+ useEffect(()=>{let canceled=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([h,e])=>{if(!canceled){setEngineering(e as EngineeringData);setStationNames((h as HistoryData).records.flatMap(r=>r.stations));startSimulation((e as EngineeringData).buildings,(e as EngineeringData).roads);setHistory(h as HistoryData);}}).catch(e=>setError(String(e)));return()=>{canceled=true;};},[]);
  useEffect(()=>{const fn=(e:KeyboardEvent)=>{if((e.target as HTMLElement).matches('input,textarea,select'))return;const st=useStore.getState();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?st.redo():st.undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();st.redo();}else if(e.key==='Enter')st.finish();else if(e.key==='Escape'){st.set({tool:'select',depotDraft:[],passageStart:null,selection:null});}else if(e.key.toLowerCase()==='b')st.newLine();else if(e.key.toLowerCase()==='v')st.set({tool:'select'});else if(e.key.toLowerCase()==='x')st.set({xray:!st.xray});};window.addEventListener('keydown',fn);const metrics=(e:Event)=>setDragMetrics((e as CustomEvent).detail);window.addEventListener('sz-preview',metrics);return()=>{window.removeEventListener('keydown',fn);window.removeEventListener('sz-preview',metrics);};},[]);
  const total=useMemo(()=>totals(s.blueprint),[s.blueprint,history]);const metrics=dragMetrics||total;
  const activeLine=s.blueprint.lines.find(l=>l.id===s.activeLine);
@@ -33,11 +37,11 @@ export default function App(){
  const filteredRecords=archive.filter(r=>r.date<=dateForYear(s.year)&&(archiveFilter==='all'||archiveFilter==='open'&&r.status==='operated'||archiveFilter==='build'&&r.status==='under_construction'||archiveFilter==='plan'&&!['operated','under_construction'].includes(r.status))&&(!search||[r.name,r.title,...r.stations.map(st=>st.name)].join(' ').includes(search)));
  const stationCount=s.blueprint.lines.reduce((sum,l)=>sum+l.stations.length,0);
  if(error)return <div className="fatal"><h1>本地资源加载失败</h1><p>{error}</p><p>请运行启动预览.cmd，或重新编译数据。</p></div>;
- return <div className={`app ${s.theme}`}>
-  {history&&<MapView history={history}/>}
+ return <div className={`app ${s.theme} ${operations.enabled?"operating":""}`}>
+  {history&&<MapView history={history}/>}<Operations/>
   <header className="topbar glass">
    <div className="brand-mark"><TrainFront size={23}/></div><div className="brand"><strong>造一座地铁<span>：深圳</span></strong><small>SHENZHEN SUBWAY BUILDER</small></div>
-   <div className="header-divider"/><div className="project-name"><span className="live-dot"/>自由建造<span className="phase">M1 + M2</span></div>
+   <div className="header-divider"/><div className="project-name"><span className="live-dot"/>自由建造<span className="phase">M1 + M2 + M3</span></div>
    <div className="top-actions"><span className="offline"><i/>本地离线</span><button title="操作指南" aria-label="操作指南" onClick={()=>setShowHelp(!showHelp)}><Info size={17}/></button><button title="切换浅色工程图" aria-label="切换主题" onClick={()=>s.set({theme:s.theme==='dark'?'light':'dark'})}>{s.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><div className="header-divider"/><button title="读取蓝图 JSON" aria-label="读取蓝图" onClick={()=>file.current?.click()}><FolderOpen size={17}/><span>读取</span></button><button className="export" onClick={save}><Download size={16}/>导出蓝图</button></div>
    <input type="file" ref={file} accept=".json,application/json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];if(f)try{s.load(JSON.parse(await f.text()));}catch(err){s.set({notice:'读取失败：'+(err as Error).message});}e.target.value='';}}/>
   </header>
