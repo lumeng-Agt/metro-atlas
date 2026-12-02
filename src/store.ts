@@ -1,0 +1,33 @@
+import {create} from 'zustand';
+import type {Blueprint,Formation,Point,Selection,Tool,Method,Trackwork,Line} from './types';
+import {blank,uid,makeStation,midpoint,validateBlueprint,defaultExits,stationPolygon,distance,depotSite,snapRoad} from './engine';
+interface State {
+ blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];passageStart:string|null;
+ edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:()=>void;addStation:(p:Point)=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
+}
+function restore(){try{return validateBlueprint(JSON.parse(localStorage.getItem('sz-blueprint-v1')||'null'));}catch{return blank();}}
+export const useStore=create<State>((set,get)=>({
+ blueprint:restore(),past:[],future:[],tool:'select',activeLine:null,selection:null,xray:false,theme:'dark',ghost:true,year:2026,formation:'6A',color:'#72efd0',notice:'从一条线路开始，连接这座城市。',depotDraft:[],passageStart:null,
+ set:p=>set(p),
+ edit:fn=>{const s=get(),b=structuredClone(s.blueprint);fn(b);set({blueprint:b,past:[...s.past.slice(-79),s.blueprint],future:[]});},
+ undo:()=>{const s=get();if(s.past.length){const target=s.past.at(-1)!,exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:s.past.slice(0,-1),future:[s.blueprint,...s.future],activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已撤销上一步'});}},
+ redo:()=>{const s=get();if(s.future.length){const target=s.future[0],exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:[...s.past,s.blueprint],future:s.future.slice(1),activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已重做'});}},
+ newLine:()=>{const s=get(),id=uid();s.edit(b=>b.lines.push({id,name:`蓝图 ${String(b.lines.length+1).padStart(2,'0')} 号线`,color:s.color,formation:s.formation,stations:[],segments:[]}));set({activeLine:id,tool:'build',selection:null,xray:false,notice:'连续点击地图落站 · 自动沿道路走廊成线 · Enter 完成'});},
+ addStation:p=>{const s=get();if(!s.activeLine)return;let name='';s.edit(b=>{const l=b.lines.find(l=>l.id===s.activeLine)!;const station=makeStation(p,l.formation,l.stations.length+1);name=station.name;const last=l.stations.at(-1);if(last){if(l.stations.length>1)last.trackwork='none';l.segments.push({id:uid(),from:last.id,to:station.id,control:snapRoad(midpoint(last.position,station.position)).point,method:'auto'});}l.stations.push(station);});set({notice:`${name} 已落位 · 继续点击延伸线路`});},
+ finish:()=>{const s=get();if(s.tool==='depot'){s.finishDepot();return;}set({tool:'select',depotDraft:[],passageStart:null,notice:'点击车站或区间，进入地下 X-Ray 精修'});},
+ load:v=>{const b=validateBlueprint(v);get().edit(current=>Object.assign(current,b));set({selection:null,activeLine:null,tool:'select',notice:'蓝图已读取，撤销可恢复读取前的方案'});},
+ stationEdit:(id,patch)=>get().edit(b=>{for(const l of b.lines){const s=l.stations.find(s=>s.id===id);if(s){Object.assign(s,patch);if(patch.angle!==undefined){s.exits=defaultExits(s.position,s.angle);for(const p of b.passages)if(p.from===s.id)p.points[0]=stationPolygon(s)[1];}}}}),
+ segmentEdit:(id,patch)=>get().edit(b=>{for(const l of b.lines){const s=l.segments.find(s=>s.id===id);if(s)Object.assign(s,patch);}}),
+ passage:(from,p,to)=>{const s=get(),all=s.blueprint.lines.flatMap(l=>l.stations),a=all.find(s=>s.id===from),b=all.find(s=>s.id===to);if(!a)return;if(to===from){set({notice:'请选择另一条线路上的邻近站厅'});return;}if(to&&!b)return;
+ if(b&&s.blueprint.lines.some(l=>l.stations.some(v=>v.id===from)&&l.stations.some(v=>v.id===to))){set({notice:'付费换乘通道应连接另一条线路的站厅'});return;}
+ const poly=stationPolygon(a),edge=poly[1],end=b?.position||p;const points=[edge,midpoint(edge,end),end];
+ s.edit(bp=>bp.passages.push({id:uid(),from,to,kind:to?'transfer':'entrance',points}));set({tool:'select',passageStart:null,notice:to?distance(edge,end)<=600?'付费区换乘通道已连接':'通道超过 600m，按出闸步行换乘计':'地下出入口通道已建成，步行覆盖已扩大'});},
+ finishDepot:()=>{const s=get(),poly=s.depotDraft,reason=depotSite(poly);if(reason){set({notice:reason});return;}
+ const id=uid();s.edit(b=>b.depots.push({id,name:`车辆段 ${b.depots.length+1}`,polygon:poly}));set({tool:'select',depotDraft:[],selection:{kind:'depot',id},notice:'车辆段已圈定 · 选择“连接正线”后点击接轨车站'});},
+ connectDepot:(depotId,stationId)=>{const s=get(),station=s.blueprint.lines.flatMap(l=>l.stations).find(v=>v.id===stationId);if(!station)return;s.edit(b=>{const d=b.depots.find(d=>d.id===depotId);if(d)d.connection={stationId,point:station.position};});set({tool:'select',notice:'入段线已接入正线'});}
+}));
+let timer:ReturnType<typeof setTimeout>;
+useStore.subscribe((s,p)=>{if(s.blueprint!==p.blueprint){clearTimeout(timer);timer=setTimeout(()=>{try{localStorage.setItem('sz-blueprint-v1',JSON.stringify(s.blueprint));}catch{useStore.setState({notice:'本地存储空间不足，请导出 JSON 蓝图'});}},200);}});
+// Read-only diagnostic bridge used by the Electron acceptance runner.
+declare global {interface Window {desktop?:{saveBlueprint:(json:string)=>Promise<{path:string}>};__SZ_READY?:boolean;__SZ_MAP?:import('maplibre-gl').Map;__SZ_STATE?:()=>Pick<State,'blueprint'|'tool'|'selection'|'notice'>;}}
+window.__SZ_STATE=()=>{const {blueprint,tool,selection,notice}=useStore.getState();return {blueprint,tool,selection,notice};};

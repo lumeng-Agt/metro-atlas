@@ -1,0 +1,14 @@
+import {_electron as electron} from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+fs.mkdirSync('docs/screenshots/stage1',{recursive:true});
+const app=await electron.launch({args:['--no-sandbox','.'],env:{...process.env,SZ_CAPTURE:'1',SZ_USER_DATA:path.resolve('docs/verification-profile')}});
+const page=await app.firstWindow();
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1600,980));
+page.on('console',msg=>{if(msg.type()==='error'||msg.type()==='warning')console.log(msg.type(),msg.text());});
+page.on('pageerror',e=>console.log('PAGEERROR',e));
+await page.waitForFunction(()=>window.__SZ_READY,{timeout:60000});
+await page.waitForTimeout(1800);
+console.log('READY',await page.evaluate(()=>({url:location.href,canvas:document.querySelector('canvas')?.getBoundingClientRect().toJSON(),state:window.__SZ_STATE(),sources:Object.keys(window.__SZ_MAP.getStyle().sources),ghost:window.__SZ_MAP.querySourceFeatures('ghost').length,rendered:window.__SZ_MAP.queryRenderedFeatures({layers:['ghost-line']}).length})));
+await page.screenshot({path:'docs/screenshots/stage1/00-initial.png'});
+await app.close();

@@ -1,0 +1,10 @@
+{
+ "checkedAt":"2026-12-02",
+ "records":[
+  {"subject":"13号线二期北延","effectiveDate":"2026-06-28","conclusion":"已开通，与一期贯通；19.25km、11座新增站。截止日按运营线路显示。","source":"https://www.sz.gov.cn/cn/xxgk/zfxxgj/zwdt/content/post_12866204.html"},
+  {"subject":"湖贝 2/5、红岭南 9/11、福田口岸 4/10","effectiveDate":"2026-04-28","conclusion":"三个同名车站均不能直接站内付费换乘；需出闸再进站。导航与现场标识已作优化。","source":"https://www.sznews.com/news/content/2026-04/28/content_32031368.htm"},
+  {"subject":"福田口岸 4/10","effectiveDate":"2024-04-02","conclusion":"口岸办明确两线不互通，10号线从C出口进入。","source":"https://ka.sz.gov.cn/gkmlpt/content/11/11224/mpost_11224035.html"},
+  {"subject":"13号线歌剧院—日出剧场区间","effectiveDate":"2025-04-01","conclusion":"施工方记录钢套筒从歌剧院始发、日出剧场接收；下穿后海河入海口。不能把该记录误写成日出剧场始发。","source":"https://tl.powerchina.cn/col/col9356/art/2025/art_5fffe8256b054fc2b42d6c44a79350aa.html"},
+  {"subject":"截止日运营线路目录","effectiveDate":"2026-10-01","conclusion":"运营方现行地图列17条地铁线路（含6号线支线），13号线终点李松蓢；用源资料冻结截止日分期，避免将当前目录倒灌早期年份。","source":"https://www.szmc.net/map/"}
+ ]
+}

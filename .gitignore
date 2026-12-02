@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+*.log
+*.tsbuildinfo
+docs/screenshots/stage1/*.tmp
+.cache/
+.runtime/
+docs/verification-profile/
+saves/
