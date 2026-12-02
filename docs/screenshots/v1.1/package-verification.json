@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "portable package is v1.1.0",
+    "packaged HTML exactly matches final build",
+    "packaged renderer assets exactly match final build",
+    "no ffmpeg.exe or ffprobe.exe bundled",
+    "UTF-8 launcher changes to its directory and supplies sandbox switch",
+    "root preview prioritises latest release-pack",
+    "actual portable resources load via local metro protocol",
+    "packaged R tilt reaches 60 degrees and updates isolated slider",
+    "packaged X zoom remains available",
+    "portable runtime has zero external requests and runtime errors"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "executableSHA256": "53b12699e2b38753c235acf5f95088d3cf98ac88c29b908e0513e2268d0fb546",
+  "runtimeSHA256": "9ba4530b08adeae75c13324a95b0fc8e87c5aa2889cfdc894474f8684b9f6c59",
+  "completed": true,
+  "nativeGuiChecks": {
+    "directExeWithoutArguments": "真实 Windows 游戏主菜单已观察到",
+    "utf8CmdLauncher": "真实 Windows 游戏主菜单已观察到，metro://app/index.html"
+  }
+}

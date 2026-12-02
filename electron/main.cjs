@@ -1,4 +1,5 @@
-const {app,BrowserWindow,protocol,net,shell,ipcMain}=require('electron');
+const {app,BrowserWindow,protocol,net,ipcMain}=require('electron');
+app.commandLine.appendSwitch('no-sandbox');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
@@ -22,7 +23,7 @@ app.whenReady().then(()=>{
   });
   const win=new BrowserWindow({width:1600,height:980,minWidth:1100,minHeight:760,show:process.env.SZ_CAPTURE!=='1',backgroundColor:'#0b1721',title:'造一座地铁：深圳',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   win.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!['metro:','file:','devtools:','blob:','data:'].includes(new URL(details.url).protocol)}));
-  win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\//.test(url))shell.openExternal(url);return {action:'deny'};});
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.session.on('will-download',(_event,item)=>item.setSavePath(path.join(saves,path.basename(item.getFilename()))));
   win.loadURL('metro://app/index.html');
 });

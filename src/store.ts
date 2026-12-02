@@ -2,12 +2,12 @@ import {create} from 'zustand';
 import type {Blueprint,Formation,Point,Selection,Tool,Method,Trackwork,Line} from './types';
 import {blank,uid,makeStation,nearbyStationName,midpoint,validateBlueprint,defaultExits,stationPolygon,distance,depotSite,snapRoad} from './engine';
 interface State {
- blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];passageStart:string|null;
+ cityColors:boolean;blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];passageStart:string|null;
  edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:()=>void;addStation:(p:Point)=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
 }
 function restore(){try{return validateBlueprint(JSON.parse(localStorage.getItem('sz-blueprint-v1')||'null'));}catch{return blank();}}
 export const useStore=create<State>((set,get)=>({
- blueprint:restore(),past:[],future:[],tool:'select',activeLine:null,selection:null,xray:false,theme:'dark',ghost:true,year:2026,formation:'6A',color:'#72efd0',notice:'从一条线路开始，连接这座城市。',depotDraft:[],passageStart:null,
+ cityColors:true,blueprint:restore(),past:[],future:[],tool:'select',activeLine:null,selection:null,xray:false,theme:'dark',ghost:true,year:2026,formation:'6A',color:'#72efd0',notice:'从一条线路开始，连接这座城市。',depotDraft:[],passageStart:null,
  set:p=>set(p),
  edit:fn=>{const s=get(),b=structuredClone(s.blueprint);fn(b);set({blueprint:b,past:[...s.past.slice(-79),s.blueprint],future:[]});},
  undo:()=>{const s=get();if(s.past.length){const target=s.past.at(-1)!,exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:s.past.slice(0,-1),future:[s.blueprint,...s.future],activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已撤销上一步'});}},

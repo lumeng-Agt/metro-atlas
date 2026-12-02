@@ -7,7 +7,7 @@ export interface Segment {id:string;from:string;to:string;control:Point;method:M
 export interface Line {id:string;name:string;color:string;formation:Formation;stations:Station[];segments:Segment[]}
 export interface Passage {id:string;from:string;to?:string;kind:'entrance'|'transfer';points:Point[]}
 export interface Depot {id:string;name:string;polygon:Point[];connection?:{stationId:string;point:Point}}
-export interface Blueprint {version:1;lines:Line[];passages:Passage[];depots:Depot[]}
+export interface Blueprint {anchors?:Station[];version:1;lines:Line[];passages:Passage[];depots:Depot[]}
 export interface HistoryStation {id:string;name:string;position:Point;explanation?:string;contextSource?:string;reasonStatus?:string;originalSelectionReasonVerified?:boolean}
 export interface HistoryRecord {id:string;eventId:string;name:string;date:string;status:string;color:string;title:string;opening:string;outcome:string;source:string;sourceTitle:string;precision:string;stations:HistoryStation[]}
 export interface Evidence {source?:string;note?:string;boundary?:string;confirmed?:string;open?:boolean;date:string;lines:string[]}

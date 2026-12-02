@@ -1,3 +1,4 @@
+import {cityBuildingColor} from '../livingCity';
 import type {Map as MLMap,GeoJSONSource} from 'maplibre-gl';
 import type {Feature,FeatureCollection} from 'geojson';
 import {useOperations,currentSnapshot,previousSnapshot,snapshotAt,send,follow} from './client';
@@ -19,7 +20,7 @@ export function attachOperations(map:MLMap){
  let frame=0,lastGeo=0,lastCamera=0,trainFollow:number|null=null;
  const stopTrain=()=>{trainFollow=null;};window.addEventListener('sz-stop-train',stopTrain);
  const data=(id:string,features:Feature[])=>(map.getSource(id) as GeoJSONSource).setData(fc(features));
- const coverage=()=>{const o=useOperations.getState();if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-opacity',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?.8:.43);if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?['case',['in',['get','id'],['literal',[...o.coverage]]],'#ffcb77','#607b8a']:useStore.getState().theme==='dark'?'#c5dce6':'#a5adb3');};
+ const coverage=()=>{const o=useOperations.getState();if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-opacity',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?.8:.43);if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?['case',['in',['get','id'],['literal',[...o.coverage]]],'#ffcb77','#607b8a']:useStore.getState().cityColors?cityBuildingColor:useStore.getState().theme==='dark'?'#c5dce6':'#a5adb3');};
  const unsubscribe=useOperations.subscribe((s,p)=>{if(s.coverage!==p.coverage||s.layer!==p.layer||s.enabled!==p.enabled)coverage();});
  const animate=(now:number)=>{frame=requestAnimationFrame(animate);const o=useOperations.getState(),snap=currentSnapshot;if(!snap)return;const w=map.getContainer().clientWidth,h=map.getContainer().clientHeight,ratio=devicePixelRatio;if(canvas.width!==w*ratio||canvas.height!==h*ratio){canvas.width=w*ratio;canvas.height=h*ratio;canvas.style.width=w+'px';canvas.style.height=h+'px';}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   document.querySelector('.map-caption')?.classList.toggle('caption-hidden',o.enabled||o.layer!=='none'||useStore.getState().tool!=='select'||useStore.getState().ghost||map.getZoom()>12.1);

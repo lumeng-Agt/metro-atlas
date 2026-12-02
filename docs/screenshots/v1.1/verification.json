@@ -1,0 +1,396 @@
+{
+  "checks": [
+    "Electron main applies no-sandbox switch",
+    "1998 opens at core corridor zoom 12.6 and pitch 48",
+    "living traffic and physical 3D beacons exist before first railway",
+    "planning defaults to residential/job building colours",
+    "building colour toggle switches off",
+    "W follows current horizontal bearing at 90 degrees",
+    "D strafes relative to bearing",
+    "arrow key pans smoothly",
+    "Q rotates smoothly left",
+    "E rotates smoothly right",
+    "R clamps at 60 degrees and synchronises HUD slider",
+    "F lowers tilt",
+    "tilt clamps at zero",
+    "Z zooms in",
+    "X zooms out without toggling X-Ray",
+    "camera ignores text input focus",
+    "middle drag rotates bearing and pitch",
+    "left drag pans empty map in select mode",
+    "wheel zoom stays anchored to mouse cursor",
+    "objective click creates 800m ground target polygon",
+    "objective card collapses",
+    "right drag returning to origin never cancels the active route",
+    "right drag never adds or edits a station",
+    "stationary right click finishes drawing",
+    "unbuilt coverage never awards objectives",
+    "direct build creates project without A/B trial dialog",
+    "fast construction pays all instalments and starts trains automatically",
+    "target completion automatically pays exactly one 35-yi-stage grant",
+    "monthly UI uses nonzero operating cash flow",
+    "A draft retains eight existing solid routes",
+    "B draft retains network and remains independent",
+    "return to A restores draft",
+    "draft station within 200m inherits existing station name",
+    "existing interchange creates a validated anchor and paid passage",
+    "toolbar build also bypasses trial and retains operating network",
+    "save roundtrip preserves objective and connector state",
+    "objectives and construction estimate do not overlap",
+    "2026 wide view suppresses depot and paid-transfer tiny labels",
+    "湖贝 paid transfer refurbishment opens without dropping existing routes",
+    "红岭南 paid transfer refurbishment opens without dropping existing routes",
+    "zero external requests",
+    "no runtime errors",
+    "no worker errors"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "screenshots": [
+    "01-1998-living-city.png",
+    "02-1998-ready-to-build.png",
+    "03-tunnel-construction.png",
+    "04-objective-reward-and-diversion.png",
+    "05-existing-network-new-draft.png",
+    "06-2026-clean-network.png"
+  ],
+  "camera": {},
+  "firstOpening": {
+    "cash": 73.51616697924315,
+    "reward": "特区破局 · +¥35 亿",
+    "project": {
+      "id": "393c8415-67f6-4551-b968-18f557191bf2",
+      "name": "轨道工程 1",
+      "blueprint": {
+        "version": 1,
+        "lines": [
+          {
+            "id": "db7f86e6-d7dd-40b3-8526-1333cd48ba44",
+            "name": "蓝图 01 号线",
+            "color": "#72efd0",
+            "formation": "6A",
+            "stations": [
+              {
+                "id": "97ce1bf1-d9e9-43d3-b2aa-d8e3749d8f16",
+                "name": "新城 01 站",
+                "position": [
+                  114.11795241620456,
+                  22.53210427346707
+                ],
+                "angle": 0,
+                "trackwork": "double",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.11702849286338,
+                    22.531700033438323
+                  ],
+                  [
+                    114.11702849286338,
+                    22.532508513495817
+                  ],
+                  [
+                    114.11887633954574,
+                    22.531700033438323
+                  ],
+                  [
+                    114.11887633954574,
+                    22.532508513495817
+                  ]
+                ]
+              },
+              {
+                "id": "96e815c9-61ce-4d94-a668-ca6dddd613e1",
+                "name": "湖贝",
+                "position": [
+                  114.12210309724632,
+                  22.547358838079713
+                ],
+                "angle": -169.82209762146405,
+                "trackwork": "none",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.12293523888336,
+                    22.547907516316723
+                  ],
+                  [
+                    114.12308992524672,
+                    22.54711175863712
+                  ],
+                  [
+                    114.12111626924593,
+                    22.547605917522308
+                  ],
+                  [
+                    114.12127095560929,
+                    22.546810159842703
+                  ]
+                ]
+              },
+              {
+                "id": "c80d65b6-30c8-41c1-a23e-19795a9438db",
+                "name": "深南东站",
+                "position": [
+                  114.10797943724243,
+                  22.545053560948237
+                ],
+                "angle": -170.24739843893113,
+                "trackwork": "none",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.10881595180112,
+                    22.54559651936256
+                  ],
+                  [
+                    114.10896423578681,
+                    22.54479972316086
+                  ],
+                  [
+                    114.10699463869805,
+                    22.545307398735613
+                  ],
+                  [
+                    114.10714292268375,
+                    22.54451060253391
+                  ]
+                ]
+              },
+              {
+                "id": "6a336062-6b22-4b1b-a28a-ff1dd7996a49",
+                "name": "深南中站",
+                "position": [
+                  114.09592191046441,
+                  22.54349893606085
+                ],
+                "angle": -178.4686099201844,
+                "trackwork": "none",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.09683388310106,
+                    22.54392583837953
+                  ],
+                  [
+                    114.0968572769765,
+                    22.543117647083914
+                  ],
+                  [
+                    114.09498654395233,
+                    22.543880225037785
+                  ],
+                  [
+                    114.09500993782777,
+                    22.54307203374217
+                  ]
+                ]
+              },
+              {
+                "id": "a6291001-4812-4a40-9078-141745cfe549",
+                "name": "燕南",
+                "position": [
+                  114.08594248402022,
+                  22.54604181753666
+                ],
+                "angle": 0,
+                "trackwork": "none",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.08501846740025,
+                    22.545637577507915
+                  ],
+                  [
+                    114.08501846740025,
+                    22.546446057565408
+                  ],
+                  [
+                    114.0868665006402,
+                    22.545637577507915
+                  ],
+                  [
+                    114.0868665006402,
+                    22.546446057565408
+                  ]
+                ]
+              },
+              {
+                "id": "ab141b21-8867-4193-8eeb-c3c4e43823a5",
+                "name": "新城 06 站",
+                "position": [
+                  114.07292360728707,
+                  22.541113557853876
+                ],
+                "angle": 0,
+                "trackwork": "none",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.0719996236585,
+                    22.54070931782513
+                  ],
+                  [
+                    114.0719996236585,
+                    22.541517797882623
+                  ],
+                  [
+                    114.07384759091563,
+                    22.54070931782513
+                  ],
+                  [
+                    114.07384759091563,
+                    22.541517797882623
+                  ]
+                ]
+              },
+              {
+                "id": "5befdb5e-d503-4944-a230-93ccdfbfb07c",
+                "name": "新城 07 站",
+                "position": [
+                  114.05487436482883,
+                  22.54107802248825
+                ],
+                "angle": 0,
+                "trackwork": "double",
+                "platform": 140,
+                "exits": [
+                  [
+                    114.05395038143813,
+                    22.540673782459503
+                  ],
+                  [
+                    114.05395038143813,
+                    22.541482262516997
+                  ],
+                  [
+                    114.05579834821954,
+                    22.540673782459503
+                  ],
+                  [
+                    114.05579834821954,
+                    22.541482262516997
+                  ]
+                ]
+              }
+            ],
+            "segments": [
+              {
+                "id": "2ca809c5-4f6b-4187-9bbc-127cbbdc2fc8",
+                "from": "97ce1bf1-d9e9-43d3-b2aa-d8e3749d8f16",
+                "to": "96e815c9-61ce-4d94-a668-ca6dddd613e1",
+                "control": [
+                  114.11939684789806,
+                  22.53929723632702
+                ],
+                "method": "auto"
+              },
+              {
+                "id": "0c8b6786-f614-4196-94da-06ae61c2ef9f",
+                "from": "96e815c9-61ce-4d94-a668-ca6dddd613e1",
+                "to": "c80d65b6-30c8-41c1-a23e-19795a9438db",
+                "control": [
+                  114.11504258500322,
+                  22.546199235035676
+                ],
+                "method": "auto"
+              },
+              {
+                "id": "d36cc8b8-71a3-49bc-b387-ced3a211a61e",
+                "from": "c80d65b6-30c8-41c1-a23e-19795a9438db",
+                "to": "6a336062-6b22-4b1b-a28a-ff1dd7996a49",
+                "control": [
+                  114.1020373879497,
+                  22.543951462545962
+                ],
+                "method": "auto"
+              },
+              {
+                "id": "a4f2a5f9-0269-4c35-9667-613a96e8ba0a",
+                "from": "6a336062-6b22-4b1b-a28a-ff1dd7996a49",
+                "to": "a6291001-4812-4a40-9078-141745cfe549",
+                "control": [
+                  114.09114127195716,
+                  22.544774037515378
+                ],
+                "method": "auto"
+              },
+              {
+                "id": "96b90c48-88e0-4aa5-839e-cc9bbc28ec37",
+                "from": "a6291001-4812-4a40-9078-141745cfe549",
+                "to": "ab141b21-8867-4193-8eeb-c3c4e43823a5",
+                "control": [
+                  114.07944137701304,
+                  22.543177218757997
+                ],
+                "method": "auto"
+              },
+              {
+                "id": "e6254226-ff67-4831-a99e-7850510378d5",
+                "from": "ab141b21-8867-4193-8eeb-c3c4e43823a5",
+                "to": "5befdb5e-d503-4944-a230-93ccdfbfb07c",
+                "control": [
+                  114.06297562212274,
+                  22.541065041791985
+                ],
+                "method": "auto"
+              }
+            ]
+          }
+        ],
+        "passages": [],
+        "depots": [
+          {
+            "id": "db7f86e6-d7dd-40b3-8526-1333cd48ba44-base",
+            "name": "蓝图 01 号线车辆基地",
+            "polygon": [
+              [
+                114.11581280425656,
+                22.530756806704584
+              ],
+              [
+                114.12009202815256,
+                22.530756806704584
+              ],
+              [
+                114.12009202815256,
+                22.533451740229555
+              ],
+              [
+                114.11581280425656,
+                22.533451740229555
+              ]
+            ],
+            "connection": {
+              "stationId": "97ce1bf1-d9e9-43d3-b2aa-d8e3749d8f16",
+              "point": [
+                114.11795241620456,
+                22.53210427346707
+              ]
+            }
+          }
+        ]
+      },
+      "cost": 141.48383302075683,
+      "paid": 141.4838330207568,
+      "months": 17,
+      "elapsed": 17
+    },
+    "stats": {
+      "generated": 17280,
+      "walk": 720,
+      "queue": 0,
+      "ride": 0,
+      "transfer": 0,
+      "arrived": 0,
+      "ground": 16560,
+      "railChosen": 720,
+      "share": 4.166666666666666,
+      "buildingCoverage": 1.4151953297840454,
+      "populationCoverage": 3.8949124178164185
+    }
+  },
+  "completed": true,
+  "version": "1.1.0",
+  "finishedAt": "2026-12-02T12:06:57.763Z"
+}

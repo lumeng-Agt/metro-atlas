@@ -1,9 +1,12 @@
+import {HOTSPOTS} from '../cityData';
 import type {Blueprint,BuildingBox,Point,Station,Line,EngineeringData} from '../types';
 import {curve,distance,depotCapacity,pathLength,offset} from '../engine';
 import {defaultSchedule,type Schedule,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle} from './types';
 
 // Development dates are gameplay demand activation dates, independent of ghost rail geometry.
 export const HUBS:[string,number,number,number][]=[['罗湖口岸',114.117,22.532,1998],['皇岗口岸',114.067,22.523,1998],['东门',114.119,22.55,1998],['华强北',114.084,22.548,1998],['福田中心区',114.055,22.543,1998],['南山科技园',113.944,22.545,2005],['华侨城',113.988,22.54,2005],['世界之窗',113.974,22.536,2005],['宝安中心',113.884,22.554,2009],['深圳北站',114.029,22.609,2011],['龙华',114.02,22.655,2008],['布吉',114.12,22.607,2005],['大运',114.218,22.695,2011],['车公庙',114.025,22.536,2016],['前海湾',113.897,22.539,2016],['后海',113.939,22.516,2016],['留仙洞',113.945,22.581,2016],['机场枢纽',113.814,22.64,2016],['光明科学城',113.948,22.766,2018],['坪山高新区',114.36,22.7,2018]];
+// Keep landmark goals and simulated commuting destinations at the same point.
+for(const hub of HUBS){const h=HOTSPOTS.find(h=>h.name===hub[0]);if(h){hub[1]=h.position[0];hub[2]=h.position[1];}}
 export function runningTime(length:number,limit:number){const v=limit/3.6,a=.9;return length<v*v/a?2*Math.sqrt(length/a):2*v/a+(length-v*v/a)/v;}
 export function dwellTime(queue:number,capacity:number){return queue<=capacity?25:Math.min(90,50+40*(queue/capacity-1));}
 export function scheduleError(bp:Blueprint,line:Line,s:Schedule){
