@@ -1,14 +1,29 @@
 {
-  "packaged": true,
-  "version": "1.0.0-alpha",
-  "appPath": "D:\\gam1\\shenzhen-subway-builder\\release-pack\\ShenzhenSubwayBuilder\\resources\\app",
-  "userData": "D:\\gam1\\shenzhen-subway-builder\\docs\\verification-profile\\package-1796204859412",
-  "offline": true,
-  "errors": [],
-  "externalRequests": [],
-  "fiveEraMainMenu": true,
+  "version": "1.2.0",
   "viewport": [
     1600,
     980
-  ]
+  ],
+  "checks": [
+    "portable manifest is version 1.2.0",
+    "packaged HTML and every renderer/worker asset exactly match final build",
+    "no ffmpeg.exe or ffprobe.exe are bundled",
+    "UTF-8 CMD entry launches native exe from its own directory",
+    "portable app reports packaged v1.2.0 and no-sandbox",
+    "packaged unified HUD and first guide render",
+    "packaged X shortcut toggles underground X-Ray",
+    "text editing never triggers camera movement",
+    "portable app has zero remote requests and renderer errors",
+    "native entry reaches fully local map with no manual sandbox flag",
+    "cmd entry reaches fully local map with no manual sandbox flag"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "nativeReadyMs": 2968,
+  "cmdReadyMs": 2873,
+  "executableSHA256": "c1517b94ed52f4a725faad1cd05186dfbf2a2bae2b2ba3fead89d9802076b1ca",
+  "runtimeSHA256": "9ba4530b08adeae75c13324a95b0fc8e87c5aa2889cfdc894474f8684b9f6c59",
+  "completed": true,
+  "packaged": true,
+  "offline": true
 }

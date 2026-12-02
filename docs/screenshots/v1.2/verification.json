@@ -1,0 +1,87 @@
+{
+  "version": "1.2.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "checks": [
+    "native Electron applies no-sandbox automatically",
+    "1998 starts in a running unified world with nonblocking step 1",
+    "one topbar and one dock replace the three permanent HUD rows",
+    "topbar controls fit inside 1600px without overlap",
+    "build button opens the lightweight second guide step",
+    "all four approachable formation cards preserve their engineering codes",
+    "Enter finishes a three-station draft and shows step 3",
+    "groundbreaking dismisses the guide permanently and starts real construction",
+    "construction stays visible on the compact objectives card",
+    "quick completion keeps current speed, pays all work and runs without any depot",
+    "1998 three-target grant is paid exactly once on opening",
+    "pause freezes both calendar progress and train simulation",
+    "base service actually attracts rail commuters",
+    "world clock automatically advances months and settles operations, TOD and bond interest",
+    "monthly cash remains exactly conserved",
+    "hover inside 220m shows a green magnetic interchange ring and clear feedback",
+    "magnetic click inherits exact name/position and builds a paid anchor passage automatically",
+    "drawing new stations never resets the live worker, clock or existing trains",
+    "A/B switch keeps live worker revision and speed",
+    "magnetic paid interchange becomes part of the live commissioned network",
+    "hovered live terminal exposes a direct extension button",
+    "extension draft records the original line and terminal identity",
+    "completed extension merges into the original route instead of creating a fragment",
+    "dragging a first terminal directly creates a prepend extension with a new station",
+    "automatic month boundary commissions extension and retains same three route IDs",
+    "a new city after terminal dragging accepts all three station clicks",
+    "density slider automatically buys required rolling stock and offers depot expansion guidance",
+    "detailed timetable and fare controls remain collapsed and available",
+    "short turn and express requests offer direct infrastructure purchase buttons",
+    "one-click upgrades charge exactly 0.6+1.2 yi and activate valid service patterns",
+    "depot tool highlights buildable peripheral recommendation areas",
+    "physical isochrones remain usable from the bottom dock",
+    "coverage layer remains available",
+    "citizen tracking still shows the physical journey",
+    "historical archive still offers import into B",
+    "historical plan imports into independent B draft",
+    "actual parallel workers finish the 60-minute A/B trial and show both adoption actions",
+    "save roundtrip preserves original network, engineering, schedules, economy and guide state",
+    "zero external requests while fully offline",
+    "no renderer errors",
+    "no worker or campaign errors"
+  ],
+  "screenshots": [
+    "01-clean-live-world-guide.png",
+    "02-guided-corridor-drawing.png",
+    "03-guided-groundbreaking.png",
+    "04-live-tunnel-progress.png",
+    "05-first-opening-basic-service.png",
+    "06-running-world-magnetic-transfer.png",
+    "07-live-terminal-extension-entry.png",
+    "08-extension-draft-live-network.png",
+    "09-density-slider-one-click-trackwork.png",
+    "10-depot-expansion-recommendations.png",
+    "13-ab-peak-trial-preserved.png",
+    "11-2026-clean-live-world.png"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "sections": {
+    "clock": {
+      "automaticMonth": 2,
+      "entries": 16,
+      "share": 0
+    },
+    "liveDraft": {
+      "beforeRevision": 5,
+      "afterRevision": 5,
+      "beforeTime": 26711,
+      "afterTime": 31459,
+      "runningTrains": 7
+    },
+    "extension": {
+      "original": "real-1号线",
+      "stations": 17,
+      "automaticCompletionFixtureMonths": 1
+    }
+  },
+  "completed": true,
+  "finishedAt": "2026-12-02T15:56:27.135Z"
+}

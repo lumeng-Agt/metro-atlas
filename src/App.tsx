@@ -1,3 +1,5 @@
+import MicroGuide,{WorldClock} from './campaign/LiveWorld';
+import {FORMATION_LABELS,recommendedDepotSites} from './intuitive';
 import PitchControl from './PitchControl';
 import {useCampaign} from './campaign/state';
 import {combine} from './campaign/model';
@@ -16,6 +18,10 @@ const money=(n:number)=>n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximu
 const colors=['#72efd0','#ffb96b','#9da9ff','#ff7b96','#70caff','#d3a5f7'];
 export default function App(){
  const operations=useOperations(),campaign=useCampaign();
+ const [hud,setHud]=useState<'none'|'build'|'history'|'analysis'>('none');
+ const closePanels=()=>{setHud('none');useStore.getState().set({selection:null});useOperations.getState().set({panel:false,followMode:false});useCampaign.getState().set({panel:'none'});};
+ useEffect(()=>{if(safeBuild())setHud('build');function safeBuild(){return useStore.getState().tool==='build';}const resetHud=()=>setHud('none');window.addEventListener('sz-city-start',resetHud);const unsub=useStore.subscribe((st,p)=>{if(st.tool==='build'&&p.tool!=='build'){setHud('build');useOperations.setState({panel:false,followMode:false});useCampaign.setState({panel:'none'});}if(st.selection&&st.selection!==p.selection){setHud('none');useOperations.setState({panel:false,followMode:false});useCampaign.setState({panel:'none'});}});return()=>{unsub();window.removeEventListener('sz-city-start',resetHud);};},[]);
+ useEffect(()=>{if(!campaign.planning)setHud('none');},[campaign.planning]);
  const [engineering,setEngineeringState]=useState<EngineeringData|null>(null);
  const s=useStore(),file=useRef<HTMLInputElement>(null);
  const [history,setHistory]=useState<HistoryData|null>(null),[error,setError]=useState(''),[tab,setTab]=useState<'build'|'history'>('build'),[search,setSearch]=useState(''),[audioState,setAudioState]=useState(''),[showHelp,setShowHelp]=useState(false),[archiveFilter,setArchiveFilter]=useState('all');
@@ -23,7 +29,7 @@ export default function App(){
  const [dragMetrics,setDragMetrics]=useState<ReturnType<typeof totals>|null>(null);
  const archive=useMemo<HistoryRecord[]>(()=>history?[...history.records,...history.events.filter(e=>!history.records.some(r=>r.eventId===e.id)).map(e=>({...e,id:e.id+':event',eventId:e.id,name:e.title,color:'#9fb3bd',precision:'no_build_geometry',stations:[]}))].sort((a,b)=>a.date.localeCompare(b.date)):[],[history]);
  useEffect(()=>{let canceled=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([h,e])=>{if(!canceled){setEngineering(e as EngineeringData);setEngineeringState(e as EngineeringData);setStationNames((h as HistoryData).records.flatMap(r=>r.stations));startSimulation((e as EngineeringData).buildings,(e as EngineeringData).roads);setHistory(h as HistoryData);}}).catch(e=>setError(String(e)));return()=>{canceled=true;};},[]);
- useEffect(()=>{const fn=(e:KeyboardEvent)=>{if((e.target as HTMLElement).matches('input,textarea,select'))return;const st=useStore.getState();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?st.redo():st.undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();st.redo();}else if(e.key==='Enter')st.finish();else if(e.key==='Escape'){st.set({tool:'select',depotDraft:[],passageStart:null,selection:null});}else if(e.key.toLowerCase()==='b')st.newLine();else if(e.key.toLowerCase()==='v')st.set({tool:'select'});else if(e.key.toLowerCase()==='h')st.set({xray:!st.xray});};window.addEventListener('keydown',fn);const metrics=(e:Event)=>setDragMetrics((e as CustomEvent).detail);window.addEventListener('sz-preview',metrics);return()=>{window.removeEventListener('keydown',fn);window.removeEventListener('sz-preview',metrics);};},[]);
+ useEffect(()=>{const fn=(e:KeyboardEvent)=>{if((e.target as HTMLElement).matches('input,textarea,select'))return;const st=useStore.getState();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?st.redo():st.undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();st.redo();}else if(e.key==='Enter')st.finish();else if(e.key==='Escape'){st.set({tool:'select',depotDraft:[],passageStart:null,selection:null});}else if(e.key.toLowerCase()==='b'){if(window.__SZ_CAMPAIGN?.state().planning&&st.activeLine)st.set({tool:'build'});else st.newLine();}else if(e.key.toLowerCase()==='v')st.set({tool:'select'});else if(e.key.toLowerCase()==='x'||e.key.toLowerCase()==='h')st.set({xray:!st.xray});};window.addEventListener('keydown',fn);const metrics=(e:Event)=>setDragMetrics((e as CustomEvent).detail);window.addEventListener('sz-preview',metrics);return()=>{window.removeEventListener('keydown',fn);window.removeEventListener('sz-preview',metrics);};},[]);
  const total=useMemo(()=>totals(s.blueprint),[s.blueprint,history]);const metrics=dragMetrics||total;
  const lineLengths=useMemo(()=>new Map(s.blueprint.lines.map(l=>[l.id,l.segments.reduce((sum,seg)=>sum+curve(l,seg).length,0)])),[s.blueprint]);
  const activeLine=s.blueprint.lines.find(l=>l.id===s.activeLine);
@@ -47,25 +53,26 @@ export default function App(){
  return <div className={`app ${s.theme} ${operations.enabled?"operating":""}`}>
   {history&&<MapView history={history}/>}<Operations/>{history&&engineering&&<Stage3 history={history} engineering={engineering}/>}
   <header className="topbar glass">
-   <div className="brand-mark"><TrainFront size={23}/></div><div className="brand"><strong>造一座地铁<span>：深圳</span></strong><small>SHENZHEN SUBWAY BUILDER</small></div>
-   <div className="header-divider"/><div className="project-name"><span className="live-dot"/>自由建造<span className="phase">M4 + M5</span></div>
-   <div className="top-actions"><button aria-label="职住建筑着色" aria-pressed={s.cityColors} onClick={()=>s.set({cityColors:!s.cityColors})}>{s.cityColors?'职住着色 · 开':'职住着色 · 关'}</button><span className="offline"><i/>本地离线</span><button title="操作指南" aria-label="操作指南" onClick={()=>setShowHelp(!showHelp)}><Info size={17}/></button><button title="切换浅色工程图" aria-label="切换主题" onClick={()=>s.set({theme:s.theme==='dark'?'light':'dark'})}>{s.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><div className="header-divider"/><button title="读取蓝图 JSON" aria-label="读取蓝图" onClick={()=>file.current?.click()}><FolderOpen size={17}/><span>读取</span></button><button className="export" onClick={save}><Download size={16}/>导出蓝图</button></div>
-   <input type="file" ref={file} accept=".json,application/json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];if(f)try{s.load(JSON.parse(await f.text()));}catch(err){s.set({notice:'读取失败：'+(err as Error).message});}e.target.value='';}}/>
+   <div className="brand-mark"><TrainFront size={22}/></div><div className="brand"><strong>造一座地铁<span>：深圳</span></strong><small>一座持续生长的城市</small></div><span className="world-mode"><i className="live-dot"/>实时世界</span><WorldClock/>
+   <button className="cash-control" aria-label="资金与收支账本" onClick={()=>{closePanels();campaign.set({panel:campaign.panel==='economy'?'none':'economy'});}}><small>可用资金</small><b>¥{money(campaign.game?.cash||0)} 亿</b></button>
+   <button className="rail-summary" aria-label="打开运力调度" onClick={()=>{closePanels();operations.set({panel:!operations.panel});}}><span>轨道分担 <b>{operations.snapshot?.stats.share.toFixed(1)||'0.0'}%</b></span><small>在途 {((operations.snapshot?.stats.ride||0)+(operations.snapshot?.stats.walk||0)+(operations.snapshot?.stats.transfer||0)).toLocaleString()} 人 · 运力调度 ↗</small></button>
+   <div className="top-actions"><button aria-label="职住建筑着色" aria-pressed={s.cityColors} onClick={()=>s.set({cityColors:!s.cityColors})}>职住着色</button><button aria-label="切换主题" onClick={()=>s.set({theme:s.theme==='dark'?'light':'dark'})}>{s.theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button onClick={()=>{closePanels();campaign.set({panel:'saves'});}}>存档中心</button><button aria-label="操作指南" onClick={()=>setShowHelp(!showHelp)}><Info size={17}/></button><button onClick={()=>campaign.set({menu:true})}>主菜单</button></div>
+   <input type="file" ref={file} accept=".json" hidden onChange={async e=>{const f=e.target.files?.[0];if(f)try{s.load(JSON.parse(await f.text()));}catch(err){s.set({notice:'读取失败：'+(err as Error).message});}e.target.value='';}}/>
   </header>
-  <aside className="left-panel glass">
-   <div className="tabs"><button className={tab==='build'?'active':''} onClick={()=>setTab('build')}><Route size={15}/>线路工坊</button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}><Landmark size={15}/>史实档案</button></div>
-   {tab==='build'?<>
+  {(hud==='build'||hud==='history')&&!s.selection&&!operations.panel&&!operations.followMode&&campaign.panel==='none'&&<aside className="left-panel glass"><button className="panel-close" aria-label="关闭工坊" onClick={()=>setHud('none')}><X size={16}/></button>
+   <div className="tabs"><button className={hud==='build'?'active':''} onClick={()=>setHud('build')}><Route size={15}/>线路工坊</button><button className={hud==='history'?'active':''} onClick={()=>setHud('history')}><Landmark size={15}/>史实档案</button></div>
+   {hud==='build'?<>
     <div className="panel-section"><div className="eyebrow">YOUR NEXT CONNECTION</div><h2>把城市，连在一起。</h2><p className="muted">选择制式，沿地图连续落站。</p>
      <label className="field-label">车辆制式 <span>站台自动适配</span></label>
-     <div className="formation-grid">{Object.entries(FORMATIONS).map(([key,f])=><button key={key} data-testid={'formation-'+key} className={s.formation===key?'chosen':''} onClick={()=>s.set({formation:key as Formation})}><strong>{key==='IC'?'城际':key}</strong><small>{f.speed} km/h</small>{s.formation===key&&<Check size={12}/>}</button>)}</div>
+     <div className="formation-grid">{Object.entries(FORMATIONS).map(([key,f])=><button key={key} data-testid={'formation-'+key} className={s.formation===key?'chosen':''} onClick={()=>s.set({formation:key as Formation})}><strong>{FORMATION_LABELS[key as Formation][0]}</strong><small>{key==='IC'?'IC':key} · {f.speed} km/h</small><small>{FORMATION_LABELS[key as Formation][1]}</small>{s.formation===key&&<Check size={12}/>}</button>)}</div>
      <div className="formation-detail">{FORMATIONS[s.formation].description}<span>{FORMATIONS[s.formation].platform}m 站台</span></div>
      <div className="color-row"><span>线路色</span>{colors.map(color=><button key={color} className={s.color===color?'selected':''} style={{background:color}} aria-label={'线路颜色 '+color} onClick={()=>s.set({color})}/>)}</div>
-     <button className="primary new-line" onClick={s.newLine} data-testid="new-line"><Plus size={17}/>新建线路<kbd>B</kbd></button>
+     <button className="primary new-line" onClick={s.newLine} data-testid="new-line-secondary"><Plus size={17}/>新建线路<kbd>B</kbd></button>
     </div>
     <div className="network-head"><span>我的线网</span><small>{s.blueprint.lines.length} 条线 · {stationCount} 座站</small></div>
     <div className="network-list">{!s.blueprint.lines.length?<div className="empty-network"><Waypoints size={31}/><strong>第一站，由你决定</strong><p>从深南大道到深圳湾<br/>画出属于你的轨道网络。</p></div>:s.blueprint.lines.map(l=><div key={l.id} className={'line-card '+(s.activeLine===l.id?'selected-line':'')}>
      <div className="line-card-head"><i style={{background:l.color}}/><button onClick={()=>{s.set({activeLine:l.id});if(l.stations[0])window.__SZ_MAP?.easeTo({center:l.stations[0].position,zoom:13,padding:{right:0,left:0,top:0,bottom:0}});}}>{l.name}</button><small>{l.formation}</small><button className="small-icon" title="删除此线路" onClick={()=>{s.edit(b=>{const ids=new Set(l.stations.map(st=>st.id));b.lines=b.lines.filter(v=>v.id!==l.id);b.passages=b.passages.filter(p=>!ids.has(p.from)&&!ids.has(p.to||''));b.depots.forEach(d=>{if(d.connection&&ids.has(d.connection.stationId))delete d.connection;});});s.set({activeLine:null,selection:null,tool:'select'});}}><Trash2 size={12}/></button></div>
-     <div className="line-stats">{l.stations.length} 站 <span>·</span> {((lineLengths.get(l.id)||0)/1000).toFixed(2)} km<button onClick={()=>s.set({tool:'build',activeLine:l.id,selection:null,notice:'连续点击地图，延伸当前线路'})}>延伸 <ArrowUpRight size={12}/></button></div>
+     <div className="line-stats">{l.stations.length} 站 <span>·</span> {((lineLengths.get(l.id)||0)/1000).toFixed(2)} km<button onClick={()=>campaign.game?.network.lines.some(v=>v.id===l.id)?s.extendLine(l,l.stations.at(-1)!.id):s.set({tool:'build',activeLine:l.id,selection:null,notice:'连续点击地图，延伸当前线路'})}>延伸 <ArrowUpRight size={12}/></button></div>
      {l.stations.map((st,i)=><button key={st.id} className={'station-row '+(selectedStation?.id===st.id?'current':'')} onClick={()=>stationSelect(st.id)}><span className="station-node" style={{borderColor:l.color}}/><span>{st.name}</span>{(i===0||i===l.stations.length-1)&&<small>终点</small>}<ChevronRight size={12}/></button>)}
     </div>)}</div>
     <div className="left-bottom"><span className="live-dot"/>蓝图自动保存在本机<small>每次编辑，自动保存</small></div>
@@ -75,9 +82,7 @@ export default function App(){
     <div className="archive-count">截至 {dateForYear(s.year)} <span>{filteredRecords.length} 项档案</span></div>
     <div className="archive-list">{filteredRecords.map(r=><button className={'archive-card '+(record?.id===r.id?'current':'')} key={r.id} onClick={()=>historySelect(r)}><div><i style={{background:r.color}}/><strong>{r.name}</strong><ChevronRight size={13}/></div><p>{r.title}</p><small>{r.date} <span>{r.status==='operated'?'已开通':r.status==='under_construction'?'在建':'公开方案'}</span></small></button>)}{!filteredRecords.length&&<p className="muted empty-archive">这个年代尚无匹配线路档案。<br/>可拖动底部年代滑块继续探索。</p>}</div>
    </>}
-  </aside>
-  <div className="map-caption"><span>SHENZHEN, CHINA</span><h1>{s.xray?'城市之下，精修每一米。':'让每一段路，都有新的可能。'}</h1><p>{s.xray?'UNDERGROUND / X-RAY ENGINEERING':'22° 32′ N   114° 03′ E'}</p></div>
-  <section className={'cost-card glass '+(s.selection?'compact-cost':'')} data-testid="cost-summary">
+  {hud==='build'&&campaign.planning&&<section className={'cost-card glass '+(s.selection?'compact-cost':'')} data-testid="cost-summary">
    <div className="cost-top"><span><Layers3 size={15}/>工程蓝图概算</span><small>实时</small></div>
    <div className="cost-main"><div><strong>{money(metrics.cost)}</strong><span>亿元</span></div><small>预估总造价</small></div>
    <div className="cost-stats"><div><strong>{(metrics.length/1000).toFixed(2)}<small> km</small></strong><span>线网里程</span></div><div><strong>{stationCount}<small> 座</small></strong><span>规划车站</span></div><div><strong>{money(metrics.demolition)}</strong><span>拆迁补偿 / 亿</span></div></div>
@@ -85,12 +90,14 @@ export default function App(){
    <div className="method-legend">{Object.entries(METHODS).map(([k,v])=><span key={k}><i style={{background:v.color}}/>{v.label.replace('明挖','').replace('深埋','')}{metrics.length>0&&<small>{Math.round(metrics.portions[k as keyof typeof metrics.portions]/metrics.length*100)}%</small>}</span>)}</div>
    {!s.selection&&<div className="cost-breakdown"><span>轨道 {money(metrics.track-metrics.demolition)}</span><span>站体配线 {money(metrics.stations)}</span><span>通道段场 {money(metrics.passages+metrics.depots)}</span></div>}
    <BuildAction/>
-  </section>
+  </section>}
+  </aside>}
+  <div className="map-caption"><span>SHENZHEN, CHINA</span><h1>{s.xray?'城市之下，精修每一米。':'让每一段路，都有新的可能。'}</h1><p>{s.xray?'UNDERGROUND / X-RAY ENGINEERING':'22° 32′ N   114° 03′ E'}</p></div>
   {s.selection&&<aside className="inspector glass" data-testid="inspector">
    <div className="inspector-head"><span>{record?<><Landmark size={15}/>史实深圳 · 档案</>:<><ScanLine size={15}/>地下 X-Ray · 精修</>}</span><button title="关闭检视" aria-label="关闭检视" onClick={()=>s.set({selection:null,tool:'select',passageStart:null})}><X size={17}/></button></div>
    <div className="inspector-body">
    {selectedStation&&<>
-    <span className="mini-badge" style={{color:selectedLine?.color}}>{selectedLine?.name} · {selectedLine?.formation}</span>
+    {selectedLine&&campaign.game?.network.lines.some(l=>l.id===selectedLine.id)&&(selectedLine.stations[0].id===selectedStation.id||selectedLine.stations.at(-1)?.id===selectedStation.id)&&<button className="extend-line primary" onClick={()=>s.extendLine(selectedLine,selectedStation.id)}>+ 延伸此线</button>}<span className="mini-badge" style={{color:selectedLine?.color}}>{selectedLine?.name} · {selectedLine?.formation}</span>
     <input className="station-name-input" aria-label="车站名称" value={selectedStation.name} onChange={e=>s.stationEdit(selectedStation.id,{name:e.target.value})}/>
     <div className="detail-inline"><span>{selectedStation.platform}m 站台</span><span>默认 4 出入口</span></div>
     <div className="section-title"><Settings2 size={14}/>站厅布局</div>
@@ -126,12 +133,19 @@ export default function App(){
   <div className="vertical-tools glass"><button title="深圳全景" aria-label="深圳全景" onClick={()=>{s.set({selection:null,xray:false});window.__SZ_MAP?.easeTo({center:[114.04,22.61],zoom:11.1,pitch:48,bearing:-18,padding:{left:0,right:0,top:0,bottom:0},duration:900});}}><Maximize size={17}/></button><button title="正北朝向" aria-label="正北朝向" onClick={()=>window.__SZ_MAP?.easeTo({bearing:0,duration:500})}><Compass size={19}/></button><button title="放大" aria-label="放大" onClick={()=>window.__SZ_MAP?.zoomIn()}>+</button><button title="缩小" aria-label="缩小" onClick={()=>window.__SZ_MAP?.zoomOut()}>−</button></div>
   <PitchControl/>
   <div className="tool-dock glass">
-   <div className="build-tools"><button className={s.tool==='select'?'active':''} aria-label="选择工具" title="选择 V" onClick={()=>s.set({tool:'select',passageStart:null})}><MousePointer2 size={20}/></button><button className={s.tool==='build'?'active':''} aria-label="智能建线" title="智能建线 B" onClick={()=>activeLine?s.set({tool:'build',selection:null}):s.newLine()}><Route size={22}/></button><button className={s.xray?'active':''} aria-label="地下 X-Ray" title="地下 X-Ray H" onClick={()=>s.set({xray:!s.xray})}><ScanLine size={22}/></button><button className={s.tool==='depot'?'active gold':''} aria-label="新建车辆段" title="新建车辆段" onClick={()=>s.set({tool:'depot',depotDraft:[],selection:null,xray:false,notice:'在空地连续点击圈画车辆段 · Enter 闭合 · 右键撤回顶点'})}><Warehouse size={21}/></button></div>
-   <div className="dock-divider"/><div className="history-dock"><button className={'ghost-toggle '+(s.ghost?'on':'')} aria-label="史实深圳透视镜" aria-pressed={s.ghost} onClick={()=>s.set({ghost:!s.ghost})}><Layers3 size={19}/><span>史实深圳透视镜<small>GHOST OVERLAY</small></span><i><b/></i></button><div className="year-timeline"><div><span>1992</span><strong>{s.year===2026?'2026.10.01':s.year}</strong><span>2026</span></div><input type="range" min="1992" max="2026" step="1" value={s.year} aria-label="史实年代" onChange={e=>s.set({year:Number(e.target.value),ghost:true})}/></div></div>
-   <div className="dock-divider"/><div className="undo-tools"><button aria-label="撤销" title="撤销 Ctrl+Z" disabled={!s.past.length} onClick={s.undo}><Undo2 size={18}/></button><button aria-label="重做" title="重做 Ctrl+Y" disabled={!s.future.length} onClick={s.redo}><Redo2 size={18}/></button></div>
+   <button data-testid="new-line" className={s.tool==='build'?'active':''} onClick={()=>{closePanels();setHud('build');if(campaign.planning&&activeLine)s.set({tool:'build',selection:null});else s.newLine();}}><Route size={20}/>修地铁 <kbd>B</kbd></button>
+   <button className={s.tool==='depot'?'active':''} onClick={()=>{closePanels();s.set({tool:'depot',depotDraft:[],xray:false,notice:'在金色推荐圈附近空地圈建车辆段 · Enter 闭合'});}}><Warehouse size={20}/>建车辆段</button>
+   <button className={s.xray?'active':''} aria-label="地下 X-Ray" onClick={()=>s.set({xray:!s.xray})}><ScanLine size={20}/>地下透视 <kbd>X</kbd></button><div className="dock-divider"/>
+   <button className={hud==='analysis'?'active':''} onClick={()=>{closePanels();setHud(hud==='analysis'?'none':'analysis');}}><Waypoints size={20}/>客流 / 等时圈 / 覆盖</button>
+   <button className={s.ghost?'active':''} aria-label="史实深圳透视镜" aria-pressed={s.ghost} onClick={()=>{closePanels();setHud(hud==='history'?'none':'history');s.set({ghost:!s.ghost});}}><Landmark size={20}/>史实深圳透视镜</button><div className="dock-divider"/>
+   <button aria-label="撤销" disabled={!s.past.length} onClick={s.undo}><Undo2 size={18}/></button><button aria-label="重做" disabled={!s.future.length} onClick={s.redo}><Redo2 size={18}/></button>
   </div>
+  {hud==='analysis'&&<div className="analysis-popover glass"><small>看见城市如何流动</small>{([['none','收起客流图层'],['od','客流与断面'],['iso','15 / 30 / 45 分钟等时圈'],['coverage','800m 车站覆盖']] as const).map(([layer,label])=><button key={layer} className={operations.layer===layer?'active':''} onClick={()=>operations.set({layer})}>{label}</button>)}<button onClick={()=>{closePanels();operations.set({followMode:true});window.__SZ_OPS?.follow();}}>跟随一位市民 →</button></div>}
+  {hud==='history'&&!s.selection&&<div className="history-years glass"><span>史实年份 {s.year}</span><input type="range" min="1992" max="2026" value={s.year} aria-label="史实年代" onChange={e=>s.set({year:+e.target.value,ghost:true})}/><button onClick={save}>导出蓝图</button><button onClick={()=>file.current?.click()}>读取蓝图</button></div>}
+  {s.tool==='depot'&&<div className="depot-site-guide glass"><b>车辆基地扩容</b><p>金色推荐圈已避开水域与建筑。圈建空地，连接正线，即可提升配属。</p><button onClick={()=>{const sites=recommendedDepotSites(),p=sites[0]?.[0];if(p)window.__SZ_MAP?.flyTo({center:p,zoom:13,pitch:42,padding:{left:0,right:0,top:0,bottom:0},duration:800});}}>查看外围推荐空地 →</button></div>}
+  <MicroGuide/>
   <div className="statusbar"><div><span className="status-indicator"/>{s.notice}{(s.tool==='build'||s.tool==='depot')&&<button onClick={s.finish}>完成 <kbd>Enter</kbd></button>}</div><span>© OpenStreetMap contributors <b>·</b> 深圳离线城市包</span></div>
-  {showHelp&&<div className="help-card glass"><div><h3>在深圳，画下一条新线路</h3><button aria-label="关闭指南" onClick={()=>setShowHelp(false)}><X size={16}/></button></div><p><kbd>B</kbd> 新建线路，连续点击地图落站，<kbd>Enter</kbd> 完成。</p><p>点击蓝图车站或区间进入 X-Ray。拖动控制点改曲线；旋转站厅，拉出入口和付费换乘通道。</p><p>WASD / 方向键平移 · Shift 加速；Q/E 旋转 · R/F 俯仰 · Z/X 缩放。按住中键拖动旋转与俯仰，滚轮围绕光标缩放。</p><p><kbd>Ctrl+Z</kbd> 撤销 · <kbd>Ctrl+Y</kbd> 重做 · <kbd>Esc</kbd> 退出当前工具。</p><p>车辆段：点击圈地，Enter 闭合，再连接正线车站。</p></div>}
+  {showHelp&&<div className="help-card glass"><div><h3>在深圳，画下一条新线路</h3><button aria-label="关闭指南" onClick={()=>setShowHelp(false)}><X size={16}/></button></div><p><kbd>B</kbd> 新建线路，连续点击地图落站，<kbd>Enter</kbd> 完成。</p><p>点击蓝图车站或区间进入 X-Ray。拖动控制点改曲线；旋转站厅，拉出入口和付费换乘通道。</p><p>WASD / 方向键平移 · Shift 加速；Q/E 旋转 · R/F 俯仰 · Z/C 缩放 · X 地下透视。按住中键拖动旋转与俯仰，滚轮围绕光标缩放。</p><p><kbd>Ctrl+Z</kbd> 撤销 · <kbd>Ctrl+Y</kbd> 重做 · <kbd>Esc</kbd> 退出当前工具。</p><p>车辆段：点击圈地，Enter 闭合，再连接正线车站。</p></div>}
   {!history&&!error&&<div className="boot"><TrainFront size={42}/><h1>造一座地铁：深圳</h1><p>正在打开本地城市包…</p></div>}
  </div>;
 }

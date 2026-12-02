@@ -4,7 +4,7 @@ export type Method='auto'|'elevated'|'surface'|'cut'|'tunnel';
 export type Trackwork='none'|'single'|'double'|'turnback'|'passing'|'link';
 export interface Station {id:string;name:string;position:Point;angle:number;trackwork:Trackwork;platform:number;exits:Point[]}
 export interface Segment {id:string;from:string;to:string;control:Point;method:Method}
-export interface Line {id:string;name:string;color:string;formation:Formation;stations:Station[];segments:Segment[]}
+export interface Line {extension?:{lineId:string;stationId:string;prepend:boolean};id:string;name:string;color:string;formation:Formation;stations:Station[];segments:Segment[]}
 export interface Passage {id:string;from:string;to?:string;kind:'entrance'|'transfer';points:Point[]}
 export interface Depot {id:string;name:string;polygon:Point[];connection?:{stationId:string;point:Point}}
 export interface Blueprint {anchors?:Station[];version:1;lines:Line[];passages:Passage[];depots:Depot[]}

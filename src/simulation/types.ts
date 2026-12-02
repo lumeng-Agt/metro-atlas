@@ -1,6 +1,6 @@
 import type {Blueprint,BuildingBox,Point,EngineeringData} from '../types';
 export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;fareMode:'flat'|'distance';shortTurn:string;express:boolean;through:string}
-export const defaultSchedule=(lineId:string):Schedule=>({lineId,peak:150,normal:300,low:480,cars:6,purchased:12,fare:2,perKm:.24,fareMode:'distance',shortTurn:'',express:false,through:''});
+export const defaultSchedule=(lineId:string):Schedule=>({lineId,peak:150,normal:300,low:480,cars:6,purchased:6,fare:2,perKm:.24,fareMode:'distance',shortTurn:'',express:false,through:''});
 export type Phase='walk'|'queue'|'ride'|'transfer'|'arrived'|'ground';
 export interface Leg {label:string;seconds:number;kind:Phase;points:Point[];fare?:number}
 export interface Citizen {id:number;people:number;origin:Point;destination:Point;district:string;phase:Phase;position:Point;elapsed:number;ground:number;fare:number;missed:number;legs:Leg[];stage:number;advice:string}

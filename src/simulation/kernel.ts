@@ -26,7 +26,7 @@ export class Simulation {
  constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[]){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
   this.schedules=bp.lines.map(l=>({...defaultSchedule(l.id),cars:l.formation==='8A'?8:6,...schedules.find(s=>s.lineId===l.id)}));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i]));
-  this.slots=bp.lines.map(l=>bp.depots.filter(d=>l.stations.some(s=>s.id===d.connection?.stationId)).reduce((n,d)=>n+depotCapacity(d.polygon),0));this.peakLoads=bp.lines.map(()=>0);this.nextDepart=bp.lines.map(()=>this.time);
+  this.slots=bp.lines.map(l=>Math.max(6,bp.depots.filter(d=>l.stations.some(s=>s.id===d.connection?.stationId)).reduce((n,d)=>n+depotCapacity(d.polygon),0)));this.peakLoads=bp.lines.map(()=>0);this.nextDepart=bp.lines.map(()=>this.time);
   const index=new Map(this.stations.map((s,i)=>[s.id,i]));
   const add=(e:Edge)=>{this.edges.push(e,{...e,a:e.b,b:e.a,points:[...e.points].reverse()});};
   bp.lines.forEach((l,i)=>l.segments.forEach(s=>{const c=curve(l,s);add({a:index.get(s.from)!,b:index.get(s.to)!,seconds:runningTime(c.length,c.speed)+25,length:c.length,line:i,points:c.points,limit:c.speed/3.6,paid:true});}));

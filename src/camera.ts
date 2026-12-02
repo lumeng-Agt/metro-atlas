@@ -5,12 +5,12 @@ export function cameraStep(keys:Set<string>,dt:number,bearing:number,zoom:number
  let right=axis(['d','arrowright'],['a','arrowleft']),forward=axis(['w','arrowup'],['s','arrowdown']);
  const norm=Math.max(1,Math.hypot(right,forward));right/=norm;forward/=norm;
  const speed=480*dt*(keys.has('shift')?2.5:1),r=bearing*Math.PI/180;
- return {east:(right*Math.cos(r)+forward*Math.sin(r))*speed,north:(forward*Math.cos(r)-right*Math.sin(r))*speed,bearing:axis(['e'],['q'])*50*dt,pitch:axis(['r'],['f'])*32*dt,zoom:axis(['z'],['x'])*1.3*dt,metersPerPixel:40075016.686*Math.cos(22.55*Math.PI/180)/(512*2**zoom)};
+ return {east:(right*Math.cos(r)+forward*Math.sin(r))*speed,north:(forward*Math.cos(r)-right*Math.sin(r))*speed,bearing:axis(['e'],['q'])*50*dt,pitch:axis(['r'],['f'])*32*dt,zoom:axis(['z'],['c'])*1.3*dt,metersPerPixel:40075016.686*Math.cos(22.55*Math.PI/180)/(512*2**zoom)};
 }
 export function attachCamera(map:MLMap){
  const keys=new Set<string>(),element=map.getCanvasContainer();let frame=0,last=0,orbit:{x:number;y:number}|null=null,right:{x:number;y:number;max:number;done:boolean}|null=null;
  map.keyboard.disable();map.dragRotate.disable();map.touchPitch.disable();map.scrollZoom.setZoomRate(1/180);
- const down=(e:KeyboardEvent)=>{if(editing(e.target)||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.era-menu,.stage-modal'))return;const k=e.key.toLowerCase();if(/^(w|a|s|d|q|e|r|f|z|x|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){e.preventDefault();keys.add(k);}};
+ const down=(e:KeyboardEvent)=>{if(editing(e.target)||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.era-menu,.stage-modal'))return;const k=e.key.toLowerCase();if(/^(w|a|s|d|q|e|r|f|z|c|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){e.preventDefault();keys.add(k);}};
  const up=(e:KeyboardEvent)=>keys.delete(e.key.toLowerCase());const clear=()=>{keys.clear();orbit=null;right=null;};
  const tick=(now:number)=>{const dt=Math.min(.04,(now-(last||now))/1000);last=now;if(keys.size&&!editing(document.activeElement)){
   const v=cameraStep(keys,dt,map.getBearing(),map.getZoom()),c=map.getCenter();

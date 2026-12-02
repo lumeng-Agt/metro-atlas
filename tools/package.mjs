@@ -20,4 +20,4 @@ function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(d=>d
 const all=files(target);assert.ok(!all.some(p=>/ff(mpeg|probe)\.exe$/i.test(p)));
 const report={target,executable:finalExe,runtimeExecutable:runtimeExe,version:JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,nativeLauncher:true,files:all.length,totalMB:Math.round(all.reduce((s,p)=>s+fs.statSync(p).size,0)/1024/1024),offline:true,excluded:['ffmpeg.exe','ffprobe.exe']};fs.writeFileSync(path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 
-fs.writeFileSync(path.join(root,'release-pack','开始游戏.cmd'),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox\r\n');
+fs.writeFileSync(path.join(root,'release-pack','开始游戏.cmd'),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*\r\n');
