@@ -5,7 +5,7 @@ export const FORMATIONS:Record<Formation,{label:string;speed:number;platform:num
  '8A':{label:'8A 市域快线',speed:120,platform:186,description:'大运量快线 · 8 辆 A 型'},
  'IC':{label:'城际快线',speed:160,platform:200,description:'跨城联通 · 城际动车'}
 };
-export const METHODS:Record<Exclude<Method,'auto'>,{label:string;rate:number;color:string}>={elevated:{label:'高架',rate:3,color:'#9ad6ff'},surface:{label:'地面',rate:2,color:'#c1bdff'},cut:{label:'明挖浅埋',rate:7,color:'#f2c66b'},tunnel:{label:'深埋盾构',rate:14,color:'#6de1cc'}};
+export const METHODS:Record<Exclude<Method,'auto'>,{label:string;rate:number;color:string}>={elevated:{label:'高架',rate:3,color:'#9ad6ff'},surface:{label:'地面',rate:2,color:'#c1bdff'},cut:{label:'明挖浅埋',rate:7,color:'#f2c66b'},tunnel:{label:'深埋盾构',rate:8,color:'#6de1cc'}};
 export const TRACKS={none:'无配线普通站',single:'单渡线',double:'双渡线',turnback:'中间折返存车线',passing:'四线越行站台',link:'跨线联络线'};
 export const blank=():Blueprint=>({version:1,lines:[],passages:[],depots:[]});
 export const uid=()=>crypto.randomUUID();
@@ -19,9 +19,9 @@ export function inRing(p:Point,ring:Point[]){let hit=false;for(let i=0,j=ring.le
 export const onLand=(p:Point)=>data.land.some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h)));
 let data:EngineeringData={buildings:[],land:[],hills:[],roads:[]};
 const grid=new Map<string,BuildingBox[]>();
-export function setEngineering(d:EngineeringData){data=d;grid.clear();for(const b of d.buildings){for(let x=Math.floor(b[1]*200);x<=Math.floor(b[3]*200);x++)for(let y=Math.floor(b[2]*200);y<=Math.floor(b[4]*200);y++){const k=x+'_'+y;const arr=grid.get(k)||[];arr.push(b);grid.set(k,arr);}}}
+export function setEngineering(d:EngineeringData){data=d;stationWaters=[];grid.clear();for(const b of d.buildings){for(let x=Math.floor(b[1]*200);x<=Math.floor(b[3]*200);x++)for(let y=Math.floor(b[2]*200);y<=Math.floor(b[4]*200);y++){const k=x+'_'+y;const arr=grid.get(k)||[];arr.push(b);grid.set(k,arr);}}}
 export function nearbyBuildings(p:Point,r=150){const q=offset(p,r,r),s=offset(p,-r,-r),found=new Map<string,BuildingBox>();for(let x=Math.floor(s[0]*200);x<=Math.floor(q[0]*200);x++)for(let y=Math.floor(s[1]*200);y<=Math.floor(q[1]*200);y++)for(const b of grid.get(x+'_'+y)||[])if(b[1]<=q[0]&&b[3]>=s[0]&&b[2]<=q[1]&&b[4]>=s[1])found.set(b[0],b);return [...found.values()];}
-export function snapRoad(p:Point){let best={distance:105,point:p,angle:0,name:''};for(const r of data.roads)for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(Math.abs(a[0]-p[0])>0.04||Math.abs(a[1]-p[1])>0.04)continue;const v=pointSegment(p,a,b);if(v.distance<best.distance){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name:r.name};}}return best;}
+export function snapRoad(p:Point){let best={distance:140,point:p,angle:0,name:''};for(const r of data.roads)for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(Math.abs(a[0]-p[0])>0.04||Math.abs(a[1]-p[1])>0.04)continue;const v=pointSegment(p,a,b);if(v.distance<best.distance){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name:r.name};}}return best;}
 export function defaultExits(p:Point,angle:number):Point[]{const a=angle*Math.PI/180;return [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,y])=>offset(p,x*95*Math.cos(a)-y*45*Math.sin(a),x*95*Math.sin(a)+y*45*Math.cos(a)));}
 export function makeStation(p:Point,formation:Formation,n:number):Station{const road=snapRoad(p);return {id:uid(),name:road.name?road.name.replace(/大道|道路|公路|路/g,'')+'站':`新城 ${String(n).padStart(2,'0')} 站`,position:road.point,angle:road.angle,trackwork:'double',platform:FORMATIONS[formation].platform,exits:defaultExits(road.point,road.angle)};}
 export function stationPolygon(s:Station){const a=s.angle*Math.PI/180,l=s.platform/2,w=s.trackwork==='passing'?27:17;return [...[[-l,-w],[l,-w],[l,w],[-l,w],[-l,-w]]].map(([x,y])=>offset(s.position,x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)));}
@@ -45,11 +45,11 @@ export function evaluateSegment(line:Line,s:Segment){
  const samples=c.points.filter((_,i)=>i%8===0);
  const sea=samples.some(p=>!onLand(p));
  const mountain=samples.some(p=>data.hills.some(h=>((p[0]-h.x)/h.rx)**2+((p[1]-h.y)/h.ry)**2<1));
- const dense=hits.length>2||samples.some(p=>nearbyBuildings(p,90).length>14);
+ const dense=hits.length>0||samples.some(p=>nearbyBuildings(p,90).length>14);
  const central=samples.some(p=>p[0]>113.89&&p[0]<114.16&&p[1]<22.59);
  const automatic:Exclude<Method,'auto'>=sea||mountain||dense?'tunnel':central?'cut':'elevated';
  const method=s.method==='auto'?automatic:s.method;
- const demolition=method==='cut'||method==='surface'?hits.reduce((sum,b)=>{const size=local([b[3],b[4]],[b[1],b[2]]);return sum+Math.abs(size[0]*size[1])*Math.ceil(b[5]/3)*16000/1e8;},0):0;
+ const demolition=s.method!=='auto'&&(method==='cut'||method==='surface')?hits.reduce((sum,b)=>{const size=local([b[3],b[4]],[b[1],b[2]]);return sum+Math.abs(size[0]*size[1])*Math.ceil(b[5]/3)*16000/1e8;},0):0;
  const reason=sea?'跨海 / 水域':mountain?'山体走廊':dense?'密集建筑地基':central?'城区道路走廊':'外围低密度走廊';
  return {...c,method,automatic,reason,hits,demolition,cost:c.length/1000*METHODS[method].rate+demolition};
 }
@@ -97,3 +97,14 @@ export function validateBlueprint(value:unknown):Blueprint{
 let namingStations:{name:string;position:Point}[]=[];
 export function setStationNames(stations:{name:string;position:Point}[]){namingStations=stations;}
 export function nearbyStationName(p:Point,stations:{name:string;position:Point}[]){return [...stations,...namingStations].map(s=>({s,d:distance(p,s.position)})).filter(v=>v.d<200).sort((a,b)=>a.d-b.d)[0]?.s.name;}
+
+// Station placement uses the same offline geography as the visible map.
+let stationWaters:Point[][][]=[];
+export function setStationWaters(waters:Point[][][]){stationWaters=waters.filter(poly=>area(poly[0])>=100000);}
+export function stationBoundary(p:Point){
+ if(!onLand(p)||stationWaters.some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h))))return '🌊 海域无法建站';
+ if(data.hills.some(h=>((p[0]-h.x)/h.rx)**2+((p[1]-h.y)/h.ry)**2<.5)&&!nearbyBuildings(p,400).length)return '⛰️ 山体无人区无法建站';
+ return '';
+}
+
+export function setRoadCorridors(roads:EngineeringData['roads']){data.roads=roads;}

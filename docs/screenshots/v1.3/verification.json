@@ -1,0 +1,72 @@
+{
+  "version": "1.3.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "checks": [
+    "zero-station guidance stays above dock with both side panels closed",
+    "hover shows demand and live walking flashlight without placing stations",
+    "actual building extrusion uses warm-gold distance highlight",
+    "sea preview is gently blocked with a plain-language reason",
+    "clicking sea never places a station",
+    "one-station guidance and withdraw remain visible",
+    "350m adjacent spacing is the only local spacing block",
+    "too-close click leaves station count unchanged",
+    "rubber band and increment label follow current mouse",
+    "large green direct opening button works without sidebar or Enter",
+    "one click charges all construction before opening",
+    "flow completes in roughly 2.5 seconds",
+    "opening provides six basic trains without a depot or manual scheduling",
+    "first objective pays once immediately on opening",
+    "live terminal exposes extension entry",
+    "extension immediately pulls a same-color rubber band from live terminal",
+    "one click charges all construction before opening",
+    "flow completes in roughly 2.5 seconds",
+    "port passes by direct extension with no interchange at port",
+    "locate renders an 800m goal ring",
+    "goal ring fades after draft station coverage",
+    "goal ring expires automatically within eight seconds",
+    "magnetic transfer has a green ring and named co-station hint",
+    "actual magnetic placement matches the preview exactly",
+    "drafting preserves live simulation revision and advances existing trains",
+    "optional A/B trial controls remain accessible",
+    "A/B branch remains independent",
+    "insufficient funding offers direct debt top-up",
+    "one-click exact bond enables construction",
+    "one click charges all construction before opening",
+    "flow completes in roughly 2.5 seconds",
+    "double-click final station confirms a two-station route without duplicates",
+    "save/reload resumes pending real-time commissioning exactly once",
+    "cash remains conserved after rewards, debt and reload",
+    "detailed dispatch and infrastructure controls remain available",
+    "historical lens still opens its optional archive",
+    "isochrones remain operational",
+    "zero external requests in offline Electron",
+    "no renderer or map errors",
+    "no simulation or campaign errors"
+  ],
+  "screenshots": [
+    "01-flashlight-buildings-demand.png",
+    "02-sea-gentle-boundary.png",
+    "03-rubber-band-one-click-bar.png",
+    "04-extension-ready-port.png",
+    "05-real-curved-road-traffic-port-passed.png",
+    "07-curved-main-street-traffic.png",
+    "06-magnetic-interchange-live-world.png"
+  ],
+  "errors": [],
+  "mapErrors": [],
+  "externalRequests": [],
+  "metrics": {
+    "firstFourStationQuote": "✓ 建成通车（共 4 站 · ¥80.9 亿）",
+    "openingMilliseconds": [
+      3000,
+      2997,
+      3012
+    ],
+    "backboneCash": 125.50609684075174,
+    "backboneCapex": 109.49322125277297
+  },
+  "completed": true
+}

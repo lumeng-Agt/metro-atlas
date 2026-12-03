@@ -1,0 +1,30 @@
+{
+  "version": "1.3.0",
+  "checks": [
+    "portable manifest is v1.3.0",
+    "packaged HTML and every compiled asset match the final build",
+    "portable package contains no ffmpeg.exe or ffprobe.exe",
+    "ShenzhenSubwayBuilder.exe opens the playable era menu directly",
+    "ShenzhenSubwayBuilder.exe runs v1.3 build interaction offline",
+    "开始游戏.cmd opens the playable era menu directly",
+    "开始游戏.cmd runs v1.3 build interaction offline",
+    "both launch routes produce no renderer errors or external requests"
+  ],
+  "launches": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "windowMilliseconds": 1026,
+      "playableMenuMilliseconds": 1603
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "windowMilliseconds": 653,
+      "playableMenuMilliseconds": 1361
+    }
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "executableSHA256": "c04bae7909e71129f8b46734a591c124a4a608ff43c3a8674176f7330ba640fd",
+  "runtimeSHA256": "9ba4530b08adeae75c13324a95b0fc8e87c5aa2889cfdc894474f8684b9f6c59",
+  "completed": true
+}
