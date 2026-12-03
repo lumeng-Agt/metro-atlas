@@ -1,0 +1,187 @@
+{
+  "version": "2.0.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "host": {
+    "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics        ",
+    "logicalCpus": 32
+  },
+  "checks": [
+    "visible native Electron window is exactly 1600 × 980",
+    "dual menu puts history first and preserves the sandbox",
+    "bundled history coverage includes 78 events, 109 phases and all 540 names",
+    "history starts in July 1992 with no future operating network",
+    "Warm Atlas is the default with offline geographic layers",
+    "more than 82% of the map stage stays clear",
+    "corridor comparison updates the selected map route",
+    "manual corridor drawing produces its own map geometry",
+    "next episode advances instantly to 1998 instead of waiting years",
+    "real station anchor interaction changes walk distance by > 350 metres",
+    "2004 opens the two real lines and dispatches bidirectional four-car trains",
+    "representative day slider changes service headway",
+    "representative service carries passengers and clears the initial queue",
+    "carriage sprites are actually drawn at detailed zoom",
+    "clicking a station opens its geographic story",
+    "2011 has five operating lines",
+    "2016 decision focuses on Chegongmiao",
+    "2016 operates eight lines including the airport express",
+    "2022 eastern express network accumulates existing services",
+    "late old-town decision addresses Hubei",
+    "same-day phase selection makes Hongling South directly playable",
+    "cutoff network has exactly the 17 operating route groups",
+    "Night Pulse applies to the actual map",
+    "line growth contains the three real Line 1 openings",
+    "line growth also includes actual transfer accession history",
+    "fifth-phase trial leaves existing network in operation",
+    "cutoff future corridor never becomes an operating line",
+    "confirming a future corridor keeps the real cutoff network",
+    "2026 full operating network sustains 90FPS+ with P95 frame work <8ms",
+    "detailed four-car trains sustains 90FPS+ with P95 frame work <8ms",
+    "pause control stops the journey animation clock",
+    "space resumes the same history mode",
+    "sandbox retains the original flashlight build bar",
+    "history resumes independently after sandbox use",
+    "no renderer or map errors and no external requests"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "screenshots": [
+    "01-dual-mode-menu.png",
+    "02-1992-warm-atlas-corridor-comparison.png",
+    "03-2004-first-opening-corridor.png",
+    "04-convention-centre-walking-links.png",
+    "05-first-network-live-service.png",
+    "06-four-car-trains-old-town-curves.png",
+    "07-station-story-local-voice.png",
+    "08-2011-five-line-network.png",
+    "09-chegongmiao-transfer-decision.png",
+    "10-2016-express-and-distribution.png",
+    "11-2022-eastern-express.png",
+    "12-hubei-old-town-stitch.png",
+    "20-hongling-south-transfer-stitch.png",
+    "13-2026-10-01-network-atlas.png",
+    "14-night-pulse-network.png",
+    "15-line-growth-timeline.png",
+    "16-fifth-phase-ring-corridor-trial.png",
+    "17-cutoff-future-corridor-trial.png",
+    "18-preserved-parallel-sandbox.png"
+  ],
+  "performance": [
+    {
+      "name": "2026 full operating network",
+      "frames": 3015,
+      "fps": 601.7769791354697,
+      "p95CpuMs": 0.4000000022351742,
+      "p95IntervalMs": 13.900000000008731
+    },
+    {
+      "name": "detailed four-car trains",
+      "frames": 15000,
+      "fps": 4032.09763703326,
+      "p95CpuMs": 0.20000000298023224,
+      "p95IntervalMs": 0.39999999999417923
+    }
+  ],
+  "completed": true,
+  "gpu": {
+    "features": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgl2": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "info": {
+      "auxAttributes": {
+        "amdSwitchable": false,
+        "canSupportThreadedTextureMailbox": false,
+        "directMLFeatureLevel": "Not supported",
+        "dx12FeatureLevel": "Not supported",
+        "glImplementationParts": "(gl=none,angle=none)",
+        "glResetNotificationStrategy": 0,
+        "inProcessGpu": true,
+        "initializationTime": 0,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "optimus": false,
+        "overlayInfo": {
+          "bgra8OverlaySupport": "NONE",
+          "directComposition": false,
+          "nv12OverlaySupport": "NONE",
+          "p010OverlaySupport": "NONE",
+          "rgb10a2OverlaySupport": "NONE",
+          "supportsOverlays": false,
+          "yuy2OverlaySupport": "NONE"
+        },
+        "passthroughCmdDecoder": false,
+        "sandboxed": false,
+        "skiaBackendType": "None",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported"
+      },
+      "gpuDevice": [
+        {
+          "active": false,
+          "deviceId": 11545,
+          "deviceString": "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "driverVersion": "32.0.16.1742",
+          "gpuPreference": 3,
+          "revision": 161,
+          "subSysId": -1909125060,
+          "vendorId": 4318
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 2,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 0,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 140,
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVersion": "10.0.26100.9818",
+          "gpuPreference": 0,
+          "revision": 0,
+          "subSysId": 0,
+          "vendorId": 5140
+        }
+      ]
+    }
+  },
+  "mapStageFraction": 0.8276747349330358,
+  "mapErrors": []
+}

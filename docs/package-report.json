@@ -2,9 +2,9 @@
   "target": "D:\\gam1\\shenzhen-subway-builder\\release-pack\\ShenzhenSubwayBuilder",
   "executable": "D:\\gam1\\shenzhen-subway-builder\\release-pack\\ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe",
   "runtimeExecutable": "D:\\gam1\\shenzhen-subway-builder\\release-pack\\ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.Runtime.exe",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "nativeLauncher": true,
-  "files": 757,
+  "files": 759,
   "totalMB": 437,
   "offline": true,
   "excluded": [

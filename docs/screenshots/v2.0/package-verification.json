@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "checks": [
+    "portable manifest is v2.0.0",
+    "all compiled assets match the verified final build",
+    "portable package contains no ffmpeg.exe or ffprobe.exe",
+    "ShenzhenSubwayBuilder.exe directly opens both v2.0 game modes",
+    "ShenzhenSubwayBuilder.exe starts in seconds",
+    "ShenzhenSubwayBuilder.exe runs the offline warm history scene",
+    "ShenzhenSubwayBuilder.exe uses the normal GPU swap chain",
+    "ShenzhenSubwayBuilder.exe defaults to high refresh mode",
+    "ShenzhenSubwayBuilder.exe advances a real chapter in the packaged app",
+    "high-refresh restart restores the selected historical chapter",
+    "开始游戏.cmd directly opens both v2.0 game modes",
+    "开始游戏.cmd starts in seconds",
+    "开始游戏.cmd runs the offline warm history scene",
+    "开始游戏.cmd uses the normal GPU swap chain",
+    "开始游戏.cmd defaults to high refresh mode",
+    "开始游戏.cmd advances a real chapter in the packaged app",
+    "both launch routes stay offline without renderer errors"
+  ],
+  "launches": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "windowMilliseconds": 934,
+      "playableMenuMilliseconds": 1599
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "windowMilliseconds": 470,
+      "playableMenuMilliseconds": 1184
+    }
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "completed": true,
+  "executableSHA256": "a20bfc38ca3e8b94b1087e71c4f70ec8dc5a0531bf2be1c4a5936acdd2d0dad6",
+  "runtimeSHA256": "9ba4530b08adeae75c13324a95b0fc8e87c5aa2889cfdc894474f8684b9f6c59"
+}
