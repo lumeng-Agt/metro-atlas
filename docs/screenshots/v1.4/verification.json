@@ -1,0 +1,1850 @@
+{
+  "version": "1.4.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "host": {
+    "platform": "win32",
+    "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics        ",
+    "logicalCpus": 32
+  },
+  "checks": [
+    "native 1600x980 offline window is visible and in 1998",
+    "high refresh compositor mode is enabled",
+    "1998 basemap actually paints 蛇口/海上世界/赤湾",
+    "1998 basemap actually paints 科技园/高新园/白石洲/深大",
+    "1998 basemap actually paints 西丽/大学城/留仙洞",
+    "1998 basemap actually paints 西乡/坪洲/固戍",
+    "1998 basemap actually paints 沙井/松岗/后亭/新桥",
+    "1998 basemap actually paints 深圳北站/民治/红山",
+    "1998 basemap actually paints 观澜/福城/观澜湖",
+    "1998 basemap actually paints 坂田/五和/贝尔路",
+    "1998 basemap actually paints 布吉/木棉湾/大芬/丹竹头",
+    "1998 basemap actually paints 横岗/园山/荷坳",
+    "1998 basemap actually paints 大运/爱联/龙城广场",
+    "1998 basemap actually paints 公明/合水口/光明科学城/凤凰城",
+    "1998 basemap actually paints 坪山中心/燕子湖/坪山高新区/竹坑",
+    "1998 basemap actually paints 沙头角/海山/盐田港",
+    "1998 basemap actually paints 大鹏所城/较场尾/大鹏中心",
+    "future centre is visibly signposted before 2005",
+    "build entry leaves the left half of the map clear",
+    "inline colour and all four formations are available",
+    "inline options update the active draft",
+    "left drag pans while building and never places a station",
+    "right drag freely rotates and pitches without cancelling build",
+    "flashlight names its Shenzhen neighbourhood",
+    "gold highlight contains only nearby original building footprints",
+    "moving flashlight leaves the primary extrusion style unchanged",
+    "short left click places a real Shenzhen place name",
+    "short right click still withdraws the last station",
+    "Chinese place search offers exact match",
+    "search smoothly locates Shekou",
+    "initials search locates Shajing",
+    "2 selects double speed",
+    "Space pauses",
+    "Space restores the last running speed",
+    "3 selects quadruple speed",
+    "1 selects normal speed",
+    "entering live-network planning preserves monthly clock progress",
+    "empty draft recognises an existing terminal with through-service hint",
+    "terminal click reuses line ID, colour and formation through an extension draft",
+    "player can choose a new interchange route instead",
+    "one-click opening extends the original route without creating an extra line",
+    "station rename and paid trackwork update immediately without a queued project",
+    "finance is conserved after immediate work",
+    "network drawer unifies live routes and draft routes",
+    "continuous city pan and 3D orbit has no 32ms frame lock and meets >=90 FPS or P95 <8ms CPU draw budget",
+    "high frequency walking flashlight has no 32ms frame lock and meets >=90 FPS or P95 <8ms CPU draw budget",
+    "five-line trains and road traffic at 4x has no 32ms frame lock and meets >=90 FPS or P95 <8ms CPU draw budget",
+    "live snapshots do not re-render App or MapView",
+    "historical lens and archive remain accessible",
+    "offline isochrones retain all three travel-time bands",
+    "449 offline Mandarin announcements are retained and decodable",
+    "no renderer process crashes during the full workflow",
+    "no external runtime requests",
+    "no renderer or map errors",
+    "no campaign or worker errors"
+  ],
+  "screenshots": [
+    "01-nanshan-shekou.png",
+    "02-nanshan-science-park.png",
+    "03-nanshan-xili.png",
+    "04-baoan-xixiang.png",
+    "05-baoan-shajing-songgang.png",
+    "06-longhua-north-station.png",
+    "07-longhua-guanlan.png",
+    "08-longgang-bantian.png",
+    "09-longgang-buji.png",
+    "10-longgang-henggang.png",
+    "11-longgang-dayun-longcheng.png",
+    "12-guangming.png",
+    "13-pingshan.png",
+    "14-yantian.png",
+    "15-dapeng.png",
+    "16-build-inline-options-flashlight.png",
+    "17-search-shekou.png",
+    "18-search-shajing-arrived.png",
+    "19-through-extension-ready.png",
+    "20-network-overview.png",
+    "21-high-refresh-live-traffic.png"
+  ],
+  "errors": [],
+  "mapErrors": [],
+  "externalRequests": [],
+  "places": [
+    {
+      "center": [
+        113.919,
+        22.491
+      ],
+      "expected": [
+        "蛇口",
+        "海上世界",
+        "赤湾"
+      ],
+      "painted": [
+        "大南山",
+        "蛇口",
+        "海上世界",
+        "赤湾",
+        "太子湾",
+        "妈湾",
+        "南油",
+        "后海",
+        "粤海",
+        "科技园",
+        "高新园",
+        "深圳湾口岸",
+        "科苑南路",
+        "南海大道",
+        "南海大道",
+        "滨海大道",
+        "沙河西路",
+        "沙河西路辅路",
+        "人才公园",
+        "梦海",
+        "怡海",
+        "荔林",
+        "南油西",
+        "南山书城",
+        "深大南",
+        "粤海门",
+        "小南山公园",
+        "赤湾公园",
+        "青青世界",
+        "兴海公园",
+        "海风运动广场",
+        "招商草坪公园",
+        "蛇口文体公园",
+        "四海公园",
+        "观桥公园",
+        "婚庆公园",
+        "潮汐公园",
+        "日出剧场",
+        "蛇口广场",
+        "女娲滨海公园",
+        "城市前庭",
+        "渔海栈道",
+        "海上世界街心公园",
+        "蛇口湾厦山公园",
+        "太子湾街心公园",
+        "自然公园",
+        "灯塔纪念台地",
+        "望海之窗",
+        "渔港中心公园",
+        "太子湾滨海岸线公园",
+        "紫荆园",
+        "前海运动公园",
+        "前海铁路公园",
+        "后海民心社区公园",
+        "流花山",
+        "大运火炬塔纪念广场",
+        "陈郁同志故居",
+        "学府社区公园",
+        "海德街心公园",
+        "沙河高尔夫练习球场",
+        "北湾鹭港",
+        "深湾街心公园",
+        "南山"
+      ],
+      "matched": [
+        "蛇口",
+        "海上世界",
+        "赤湾"
+      ]
+    },
+    {
+      "center": [
+        113.952,
+        22.543
+      ],
+      "expected": [
+        "科技园",
+        "高新园",
+        "白石洲",
+        "深大"
+      ],
+      "painted": [
+        "南山",
+        "桂湾",
+        "南头",
+        "南油",
+        "后海",
+        "粤海",
+        "科技园",
+        "高新园",
+        "深大",
+        "白石洲",
+        "西丽",
+        "大学城",
+        "华侨城",
+        "侨城东",
+        "桃源",
+        "新安",
+        "翻身",
+        "南海大道",
+        "南海大道",
+        "宝安大道",
+        "滨海大道",
+        "科苑北路",
+        "沙河西路",
+        "沙河西路",
+        "沙河西路",
+        "北环大道",
+        "北环大道",
+        "北环大道",
+        "深南大道",
+        "深南大道",
+        "沙河西路辅路",
+        "南海大道辅路",
+        "南海大道辅路",
+        "侨香路",
+        "宝安大道辅路",
+        "广深公路辅路",
+        "北环大道辅路",
+        "留仙大道",
+        "留仙大道",
+        "留仙大道辅路",
+        "中山公园",
+        "大沙河公园",
+        "桃园",
+        "大新",
+        "深大南",
+        "粤海门",
+        "红树湾南",
+        "高新中",
+        "高新北",
+        "石鼓",
+        "前海花卉公园",
+        "荔香公园",
+        "文心公园",
+        "科技公园",
+        "虚拟大学园社区公园",
+        "马家龙街心公园",
+        "后海民心社区公园",
+        "南山党建公园",
+        "麻岭和弦公园",
+        "大运火炬塔纪念广场",
+        "马家龙社区公园",
+        "海德苑社区公园",
+        "法治文化公园",
+        "学府社区公园",
+        "海天街心公园",
+        "海德街心公园",
+        "报德广场",
+        "燕晗山郊野公园",
+        "锦绣中华民俗村",
+        "沙河高尔夫练习球场",
+        "小沙山",
+        "北湾鹭港",
+        "白鹭坡",
+        "公园",
+        "深湾街心公园",
+        "安乐社区活动广场",
+        "84区社区公园",
+        "新安公园",
+        "石鼓山公园",
+        "西丽生态公园",
+        "科苑公园",
+        "朗山社区公园",
+        "双界河社区公园",
+        "南山本草公园",
+        "大学城生态公园",
+        "龙珠社区公园",
+        "桃源村文化中心",
+        "龙珠门社区公园"
+      ],
+      "matched": [
+        "科技园",
+        "高新园",
+        "白石洲",
+        "深大"
+      ]
+    },
+    {
+      "center": [
+        113.958,
+        22.581
+      ],
+      "expected": [
+        "西丽",
+        "大学城",
+        "留仙洞"
+      ],
+      "painted": [
+        "南山",
+        "塘朗山",
+        "西丽",
+        "大学城",
+        "留仙洞",
+        "桃源",
+        "沙河西路",
+        "沙河西路",
+        "北环大道",
+        "南海大道辅路",
+        "北环大道辅路",
+        "北环大道辅路",
+        "留仙大道",
+        "留仙大道",
+        "留仙大道",
+        "留仙大道辅路",
+        "大沙河公园",
+        "西丽湖",
+        "北大",
+        "深大丽湖",
+        "高新中",
+        "高新北",
+        "石鼓",
+        "南山党建公园",
+        "麻岭社区街心花园",
+        "宝安公园",
+        "石鼓山公园",
+        "中兴公园",
+        "官龙村社区公园",
+        "西丽生态公园",
+        "科苑公园",
+        "朗山社区公园",
+        "洪浪公园",
+        "水土保持示范园",
+        "体育公园",
+        "户外公园",
+        "23区社区公园",
+        "大宝路运动公园",
+        "尖岗山公园",
+        "大学城生态公园",
+        "麦地巷公园",
+        "创新广场",
+        "龙珠社区公园",
+        "平山社区公园",
+        "桃源村文化中心",
+        "龙珠门社区公园",
+        "西丽湖街心花园",
+        "丽山文体公园",
+        "南山区垃圾分类环境生态园",
+        "湖畔公园",
+        "工学院南广场",
+        "动物大舞台",
+        "西丽湖滨公园",
+        "悦动大磡",
+        "问山叠水"
+      ],
+      "matched": [
+        "西丽",
+        "大学城",
+        "留仙洞"
+      ]
+    },
+    {
+      "center": [
+        113.868,
+        22.581
+      ],
+      "expected": [
+        "西乡",
+        "坪洲",
+        "固戍"
+      ],
+      "painted": [
+        "翻身",
+        "西乡",
+        "坪洲",
+        "固戍",
+        "航城",
+        "宝安大道",
+        "宝安大道",
+        "滨海大道辅路",
+        "宝安大道辅路",
+        "宝安大道辅路",
+        "广深公路辅路",
+        "广深公路辅路",
+        "广深公路",
+        "广深公路",
+        "宝体",
+        "碧海湾公园",
+        "南昌公园",
+        "沙湾荔枝公园",
+        "海滨公园",
+        "企龙山公园",
+        "宝安公园",
+        "流塘公园",
+        "坪洲篮球公园",
+        "84区社区公园",
+        "海华公园",
+        "企龙山篮球公园",
+        "西乡大道街心公园",
+        "上川社区街心公园",
+        "臣田儿童友好公园",
+        "新安公园",
+        "灵芝公园",
+        "洪浪公园",
+        "23区社区公园",
+        "紫云社区公园",
+        "大浪社区公园",
+        "大宝路运动公园",
+        "尖岗山公园",
+        "领航文化公园",
+        "平峦山公园",
+        "桃源居森林体育公园"
+      ],
+      "matched": [
+        "西乡",
+        "坪洲",
+        "固戍"
+      ]
+    },
+    {
+      "center": [
+        113.837,
+        22.752
+      ],
+      "expected": [
+        "沙井",
+        "松岗",
+        "后亭",
+        "新桥"
+      ],
+      "painted": [
+        "茅洲河",
+        "沙井",
+        "海上田园",
+        "松岗",
+        "燕罗",
+        "碧头",
+        "后亭",
+        "新桥",
+        "合水口",
+        "马田",
+        "宝安大道",
+        "宝安大道",
+        "宝安大道",
+        "宝安大道辅路",
+        "广深公路辅路",
+        "广深公路辅路",
+        "广深公路辅路",
+        "广深公路",
+        "广深公路",
+        "光明大道",
+        "公明北环大道辅路",
+        "公明北环大道",
+        "溪头",
+        "松岗公园",
+        "薯田埔",
+        "公明广场",
+        "蚝乡",
+        "沙蚝",
+        "沙井古墟",
+        "步涌",
+        "朗下",
+        "上村",
+        "下村",
+        "李松蓢",
+        "深圳中节能可再生能源有限公司",
+        "新桥中心公园",
+        "定岗湖公园",
+        "壆岗荔枝公园",
+        "新桥公园",
+        "沙井公园",
+        "蚝乡湖公园",
+        "新桥森林公园",
+        "新桥市民广场",
+        "新兴公园",
+        "新桥活水河公园",
+        "映丹公园",
+        "塘尾公园",
+        "大王山公园",
+        "壆岗公园",
+        "桃花源科技园公园",
+        "明湖城市公园",
+        "五指耙公园",
+        "猫山公园",
+        "麒麟山公园",
+        "松岗文化广场",
+        "燕罗湿地公园",
+        "红花山公园",
+        "龟山公园",
+        "裕湖公园",
+        "尖岗湖公园",
+        "松岗西水湿地公园",
+        "下村公园",
+        "燕川社区公园",
+        "塘下涌牛黄山社区公园",
+        "燕岭公园",
+        "罗田社区公园"
+      ],
+      "matched": [
+        "沙井",
+        "松岗",
+        "后亭",
+        "新桥"
+      ]
+    },
+    {
+      "center": [
+        114.031,
+        22.619
+      ],
+      "expected": [
+        "深圳北站",
+        "民治",
+        "红山"
+      ],
+      "painted": [
+        "民治",
+        "红山",
+        "上塘",
+        "龙华中心",
+        "深圳北站",
+        "白石龙",
+        "龙胜",
+        "坂田",
+        "五和",
+        "贝尔路",
+        "雪象",
+        "坂雪岗",
+        "留仙大道",
+        "留仙大道",
+        "留仙大道辅路",
+        "梅观路辅路",
+        "布龙路",
+        "布龙路",
+        "龙华大道",
+        "龙华大道",
+        "龙华大道",
+        "龙华大道辅路",
+        "布龙路辅路",
+        "坂雪岗大道",
+        "上芬",
+        "雅宝",
+        "南坑",
+        "光雅园",
+        "坂田北",
+        "华为",
+        "麦地巷公园",
+        "未来广场",
+        "白石龙音乐主题公园",
+        "湖畔公园",
+        "步道公园",
+        "工学院南广场",
+        "聚源山庄",
+        "叁石公园",
+        "逸秀公园",
+        "民治体育公园",
+        "深圳北站中心公园",
+        "玉龙公园",
+        "南园公园",
+        "寄山公园",
+        "民新社区公园",
+        "白松公园",
+        "梅龙路一号地块公园",
+        "新区大道街心花园",
+        "观赏平台",
+        "龙华文化广场",
+        "岗头公园",
+        "极创公园"
+      ],
+      "matched": [
+        "深圳北站",
+        "民治",
+        "红山"
+      ]
+    },
+    {
+      "center": [
+        114.055,
+        22.72
+      ],
+      "expected": [
+        "观澜",
+        "福城",
+        "观澜湖"
+      ],
+      "painted": [
+        "观澜河",
+        "观澜",
+        "观澜湖",
+        "福城",
+        "牛湖",
+        "龙华大道",
+        "龙华大道",
+        "观澜大道",
+        "观澜大道",
+        "竹村",
+        "茜坑",
+        "长湖",
+        "世纪广场",
+        "田背社区公园",
+        "求知一路街角公园",
+        "狮径公园",
+        "大富公园",
+        "九龙山体育公园",
+        "章阁背礼园社区公园",
+        "银星体育公园",
+        "平山广场",
+        "石鼓广场"
+      ],
+      "matched": [
+        "观澜",
+        "福城",
+        "观澜湖"
+      ]
+    },
+    {
+      "center": [
+        114.064,
+        22.638
+      ],
+      "expected": [
+        "坂田",
+        "五和",
+        "贝尔路"
+      ],
+      "painted": [
+        "民治",
+        "上塘",
+        "龙华中心",
+        "清湖",
+        "白石龙",
+        "龙胜",
+        "坂田",
+        "五和",
+        "贝尔路",
+        "雪象",
+        "坂雪岗",
+        "留仙大道",
+        "布龙路",
+        "布龙路",
+        "布龙路",
+        "龙华大道",
+        "龙华大道",
+        "龙华大道辅路",
+        "布龙路辅路",
+        "布龙路辅路",
+        "坂雪岗大道",
+        "元芬",
+        "上芬",
+        "南坑",
+        "光雅园",
+        "坂田北",
+        "华为",
+        "甘坑",
+        "叁石公园",
+        "德逸公园",
+        "民治体育公园",
+        "民新社区公园",
+        "白松公园",
+        "油松滨水公园",
+        "红山文化公园",
+        "雪竹径公园",
+        "松石路社区公园",
+        "龙华公园",
+        "清湖文化公园",
+        "龙华文化广场",
+        "岗头公园",
+        "樟坑径公园",
+        "幽谷草坪",
+        "老围村社区公园",
+        "极创公园"
+      ],
+      "matched": [
+        "坂田",
+        "五和",
+        "贝尔路"
+      ]
+    },
+    {
+      "center": [
+        114.133,
+        22.609
+      ],
+      "expected": [
+        "布吉",
+        "木棉湾",
+        "大芬",
+        "丹竹头"
+      ],
+      "painted": [
+        "水贝",
+        "布心",
+        "清水河",
+        "布吉",
+        "木棉湾",
+        "大芬",
+        "丹竹头",
+        "南湾",
+        "吉华",
+        "龙岗大道",
+        "龙岗大道",
+        "龙岗大道",
+        "丹平快速路",
+        "丹平快速路",
+        "丹平快速路",
+        "龙岗大道辅路",
+        "布龙路",
+        "布龙路",
+        "布龙路",
+        "布龙路辅路",
+        "丹平路",
+        "罗湖北",
+        "石芽岭",
+        "六约北",
+        "罗湖区水情教育基地",
+        "起点草坪",
+        "围岭公园",
+        "红岗公园东马岭",
+        "求水山公园",
+        "东晓公园",
+        "信义荔山公园",
+        "布吉思清公园",
+        "德兴梦清公园",
+        "罗湖泥岗东路宠物友好口袋公园",
+        "拾光草坪",
+        "大望槟榔公园",
+        "松石路社区公园",
+        "细靓社区公园",
+        "石芽岭公园",
+        "布吉广场",
+        "布吉公园",
+        "李朗圣山公园",
+        "康乐社区公园",
+        "乐清公园",
+        "樟树布社区公园",
+        "下李朗社区体育公园",
+        "红棉街心公园",
+        "六约北党建公园",
+        "杜鹃公园",
+        "厦村河岸公园",
+        "沙湾关口社区公园",
+        "南湾郊野公园",
+        "毓秀公园",
+        "白坭坑公园",
+        "横岗怡锦水海绵生态园"
+      ],
+      "matched": [
+        "布吉",
+        "木棉湾",
+        "大芬",
+        "丹竹头"
+      ]
+    },
+    {
+      "center": [
+        114.21,
+        22.649
+      ],
+      "expected": [
+        "横岗",
+        "园山",
+        "荷坳"
+      ],
+      "painted": [
+        "横岗",
+        "荷坳",
+        "大运",
+        "园山",
+        "龙岗大道",
+        "龙岗大道",
+        "龙岗大道",
+        "丹平路",
+        "六约北",
+        "四联",
+        "坳背",
+        "嶂背",
+        "金源",
+        "吉溪",
+        "大安",
+        "大康",
+        "福坑",
+        "安良",
+        "横岗文体公园",
+        "菠萝山公园",
+        "麻地公园",
+        "六约公园",
+        "红棉街心公园",
+        "六约北党建公园",
+        "杜鹃公园",
+        "沙荷路生态公园",
+        "梅花山公园",
+        "横岗人民公园",
+        "眼镜公园",
+        "怡锦社区公园",
+        "茂盛公园",
+        "横岗怡锦水海绵生态园",
+        "排榜社区公园",
+        "白泥坑水库公园",
+        "沁芳园",
+        "大运软件小镇山体公园",
+        "新园路街心公园",
+        "乐城公园",
+        "漂浮公园",
+        "吉溪公园",
+        "荷坳街心公园"
+      ],
+      "matched": [
+        "横岗",
+        "园山",
+        "荷坳"
+      ]
+    },
+    {
+      "center": [
+        114.249,
+        22.708
+      ],
+      "expected": [
+        "大运",
+        "爱联",
+        "龙城广场"
+      ],
+      "painted": [
+        "龙岗",
+        "大运",
+        "爱联",
+        "龙城广场",
+        "龙岗老街",
+        "双龙",
+        "龙岗中心城",
+        "龙岗大道",
+        "龙岗大道",
+        "龙岗大道",
+        "龙岗大道辅路",
+        "龙岗大道辅路",
+        "嶂背",
+        "南约",
+        "金源",
+        "沁芳园",
+        "大运软件小镇山体公园",
+        "大园小区公园",
+        "漂浮公园",
+        "悦动园",
+        "荷坳街心公园",
+        "积谷田社区公园",
+        "平安公园",
+        "龙城公园",
+        "龙潭公园",
+        "龙平西路街心公园",
+        "回龙埔社区公园",
+        "回龙埔公园",
+        "证券山公园",
+        "龙西街心公园",
+        "龙岗儿童公园",
+        "紫麟山公园",
+        "怡翠街心公园",
+        "台地公园",
+        "龙岗智慧公园",
+        "愉园社区公园",
+        "龙岗河运动公园",
+        "新秀社区公园",
+        "宇宏罗马公园",
+        "龙园",
+        "跃鳞湾公园",
+        "新生公园",
+        "新生文化广场",
+        "乐城体育公园",
+        "低山社区公园",
+        "盛平社区公园",
+        "龙凤路社区公园",
+        "龙岗河湿地公园"
+      ],
+      "matched": [
+        "大运",
+        "爱联",
+        "龙城广场"
+      ]
+    },
+    {
+      "center": [
+        113.924,
+        22.773
+      ],
+      "expected": [
+        "公明",
+        "合水口",
+        "光明科学城",
+        "凤凰城"
+      ],
+      "painted": [
+        "光明",
+        "燕罗",
+        "凤凰城",
+        "公明",
+        "合水口",
+        "马田",
+        "光明科学城",
+        "新湖",
+        "楼村",
+        "公明北环大道辅路",
+        "公明北环大道",
+        "薯田埔",
+        "公明广场",
+        "科学公园",
+        "光明",
+        "碧眼",
+        "虹桥公园",
+        "月亮路",
+        "将围",
+        "新庄",
+        "上村",
+        "下村",
+        "光明新城公园",
+        "鹅颈水湿地公园",
+        "红花山公园",
+        "龟山公园",
+        "裕湖公园",
+        "尖岗湖公园",
+        "下村公园",
+        "水荫公园",
+        "塘尾社区公园",
+        "楼村体育场",
+        "东周文化公园",
+        "木墩公园",
+        "左岸科技公园",
+        "学府公园",
+        "星光公园",
+        "光明开明公园",
+        "东坑社区公园",
+        "回归亭纪念公园",
+        "欢乐田园野致营地",
+        "迳口社区公园",
+        "西田公园"
+      ],
+      "matched": [
+        "公明",
+        "合水口",
+        "光明科学城",
+        "凤凰城"
+      ]
+    },
+    {
+      "center": [
+        114.365,
+        22.709
+      ],
+      "expected": [
+        "坪山中心",
+        "燕子湖",
+        "坪山高新区",
+        "竹坑"
+      ],
+      "painted": [
+        "坪山",
+        "坪山中心",
+        "燕子湖",
+        "坑梓",
+        "竹坑",
+        "坪山高新区",
+        "坪山站",
+        "沙田",
+        "坪山大道",
+        "坪山大道",
+        "坪山大道",
+        "坪山大道",
+        "红岭路",
+        "坑梓彩田路",
+        "坪山围",
+        "坪山广场",
+        "坪山公园",
+        "坪山消防文化主题公园",
+        "大山陂公园",
+        "坪山河湿地公园",
+        "青草林公园",
+        "大草坪公园",
+        "同心社区公园",
+        "聚龙山公园",
+        "坪山光祖公园",
+        "聚龙山湿地公园",
+        "聚龙山湿地生态园",
+        "五马峰公园"
+      ],
+      "matched": [
+        "坪山中心",
+        "燕子湖",
+        "坪山高新区",
+        "竹坑"
+      ]
+    },
+    {
+      "center": [
+        114.248,
+        22.57
+      ],
+      "expected": [
+        "沙头角",
+        "海山",
+        "盐田港"
+      ],
+      "painted": [
+        "盐田",
+        "梧桐山",
+        "梧桐山村",
+        "沙头角",
+        "盐田港",
+        "海山",
+        "盐田墟",
+        "梧桐山南",
+        "盐田港西",
+        "深外高中",
+        "沙頭角遊樂場",
+        "海景公园",
+        "沙頭角海濱休憩處",
+        "深圳宪法公园",
+        "古塔公园",
+        "山咀村休憩處",
+        "梧桐山文体公园",
+        "海山公园",
+        "桥东社区公园",
+        "新园社区公园",
+        "东和社区文体公园",
+        "东港公园",
+        "盐田中央公园",
+        "海桐街心公园",
+        "盐运公园",
+        "梧桐山花园社区公园",
+        "正坑体育公园",
+        "云海公园",
+        "春天海公园",
+        "幸福湾社区公园",
+        "盐田双拥公园",
+        "伴山公园"
+      ],
+      "matched": [
+        "沙头角",
+        "海山",
+        "盐田港"
+      ]
+    },
+    {
+      "center": [
+        114.51,
+        22.582
+      ],
+      "expected": [
+        "大鹏所城",
+        "较场尾",
+        "大鹏中心"
+      ],
+      "painted": [
+        "大鹏",
+        "大鹏所城",
+        "较场尾",
+        "大鹏中心",
+        "大鹏广场",
+        "荷塘月色公园"
+      ],
+      "matched": [
+        "大鹏所城",
+        "较场尾",
+        "大鹏中心"
+      ]
+    }
+  ],
+  "performance": [
+    {
+      "scene": "continuous city pan and 3D orbit",
+      "durationMs": 15270,
+      "samples": 11787,
+      "rafFps": 771.9056974459725,
+      "intervalP50Ms": 1.2999999999883585,
+      "intervalP95Ms": 2.7000000000116415,
+      "rafWorkP50Ms": 1.1000000014901161,
+      "rafWorkP95Ms": 2.2000000029802322,
+      "rafWorkMaxMs": 46.599999997764826,
+      "scriptAverageMsPerFrame": 1.1071964709874453,
+      "layoutAverageMsPerFrame": 0.001430098405157786,
+      "mainTaskAverageMsPerFrame": 1.2795276552426185,
+      "reactRenders": {}
+    },
+    {
+      "scene": "high frequency walking flashlight",
+      "durationMs": 3232.2999999999884,
+      "samples": 1466,
+      "rafFps": 453.5470098691351,
+      "intervalP50Ms": 1.900000000023283,
+      "intervalP95Ms": 4.400000000023283,
+      "rafWorkP50Ms": 1.5,
+      "rafWorkP95Ms": 2.699999999254942,
+      "rafWorkMaxMs": 8,
+      "scriptAverageMsPerFrame": 1.679094751192909,
+      "layoutAverageMsPerFrame": 0.019777777777777786,
+      "mainTaskAverageMsPerFrame": 2.182049761417856,
+      "reactRenders": {
+        "MapView": 316
+      }
+    },
+    {
+      "scene": "five-line trains and road traffic at 4x",
+      "durationMs": 6010.300000000047,
+      "samples": 7071,
+      "rafFps": 1176.4803753556303,
+      "intervalP50Ms": 0.5,
+      "intervalP95Ms": 1.8999999999650754,
+      "rafWorkP50Ms": 0.3999999985098839,
+      "rafWorkP95Ms": 1.6000000014901161,
+      "rafWorkMaxMs": 70.69999999925494,
+      "scriptAverageMsPerFrame": 0.661263150452488,
+      "layoutAverageMsPerFrame": 0.0010192307692307682,
+      "mainTaskAverageMsPerFrame": 0.832687641402711,
+      "reactRenders": {}
+    }
+  ],
+  "memory": [
+    {
+      "place": "01-nanshan-shekou.png",
+      "jsHeap": {
+        "used": 110236184,
+        "total": 291964700,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 149792,
+            "peakWorkingSetSize": 252784,
+            "privateBytes": 117528
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 300080,
+            "peakWorkingSetSize": 301752,
+            "privateBytes": 795896
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49164,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13940
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1306444,
+            "peakWorkingSetSize": 2133192,
+            "privateBytes": 1262532
+          }
+        }
+      ]
+    },
+    {
+      "place": "02-nanshan-science-park.png",
+      "jsHeap": {
+        "used": 114969210,
+        "total": 195754442,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 108512,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 74248
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 327456,
+            "peakWorkingSetSize": 333940,
+            "privateBytes": 798640
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49108,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13872
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1240292,
+            "peakWorkingSetSize": 2368056,
+            "privateBytes": 1187544
+          }
+        }
+      ]
+    },
+    {
+      "place": "03-nanshan-xili.png",
+      "jsHeap": {
+        "used": 105865535,
+        "total": 157909375,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 120552,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 86512
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 329640,
+            "peakWorkingSetSize": 344292,
+            "privateBytes": 836964
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49108,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13872
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1213052,
+            "peakWorkingSetSize": 2368056,
+            "privateBytes": 1158696
+          }
+        }
+      ]
+    },
+    {
+      "place": "04-baoan-xixiang.png",
+      "jsHeap": {
+        "used": 106387250,
+        "total": 184725422,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 124488,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 90436
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 337696,
+            "peakWorkingSetSize": 348096,
+            "privateBytes": 820644
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48964,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13688
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1268836,
+            "peakWorkingSetSize": 2368056,
+            "privateBytes": 1217404
+          }
+        }
+      ]
+    },
+    {
+      "place": "05-baoan-shajing-songgang.png",
+      "jsHeap": {
+        "used": 106370174,
+        "total": 163739382,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 113500,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 79500
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 323032,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 821368
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49008,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13692
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1327188,
+            "peakWorkingSetSize": 2368056,
+            "privateBytes": 1279188
+          }
+        }
+      ]
+    },
+    {
+      "place": "06-longhua-north-station.png",
+      "jsHeap": {
+        "used": 106695224,
+        "total": 150528308,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 116160,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 82152
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 336776,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 870224
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49008,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13692
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1283700,
+            "peakWorkingSetSize": 2450788,
+            "privateBytes": 1231752
+          }
+        }
+      ]
+    },
+    {
+      "place": "07-longhua-guanlan.png",
+      "jsHeap": {
+        "used": 108485474,
+        "total": 187126154,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 123436,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 87152
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 333676,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 836176
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49008,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13692
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1292400,
+            "peakWorkingSetSize": 2450788,
+            "privateBytes": 1240832
+          }
+        }
+      ]
+    },
+    {
+      "place": "08-longgang-bantian.png",
+      "jsHeap": {
+        "used": 108909396,
+        "total": 190235268,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 113388,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 76780
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 320544,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 855904
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49008,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13692
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1337200,
+            "peakWorkingSetSize": 2450788,
+            "privateBytes": 1288180
+          }
+        }
+      ]
+    },
+    {
+      "place": "09-longgang-buji.png",
+      "jsHeap": {
+        "used": 122591345,
+        "total": 260813765,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 121232,
+            "peakWorkingSetSize": 277836,
+            "privateBytes": 84636
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 321812,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 804852
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 49004,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13652
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1389148,
+            "peakWorkingSetSize": 2477364,
+            "privateBytes": 1341196
+          }
+        }
+      ]
+    },
+    {
+      "place": "10-longgang-henggang.png",
+      "jsHeap": {
+        "used": 114534763,
+        "total": 196332743,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 129396,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 93112
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 324816,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 810664
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1430732,
+            "peakWorkingSetSize": 2554180,
+            "privateBytes": 1382216
+          }
+        }
+      ]
+    },
+    {
+      "place": "11-longgang-dayun-longcheng.png",
+      "jsHeap": {
+        "used": 108388795,
+        "total": 185615967,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 111720,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 74580
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 341128,
+            "peakWorkingSetSize": 355272,
+            "privateBytes": 860904
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1348848,
+            "peakWorkingSetSize": 2569512,
+            "privateBytes": 1297244
+          }
+        }
+      ]
+    },
+    {
+      "place": "12-guangming.png",
+      "jsHeap": {
+        "used": 106801310,
+        "total": 177814874,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 117820,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 80544
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 318760,
+            "peakWorkingSetSize": 359652,
+            "privateBytes": 850240
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1406252,
+            "peakWorkingSetSize": 2569512,
+            "privateBytes": 1360568
+          }
+        }
+      ]
+    },
+    {
+      "place": "13-pingshan.png",
+      "jsHeap": {
+        "used": 107306726,
+        "total": 184916874,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 115236,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 78124
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 327156,
+            "peakWorkingSetSize": 359652,
+            "privateBytes": 819632
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1430788,
+            "peakWorkingSetSize": 2569512,
+            "privateBytes": 1381104
+          }
+        }
+      ]
+    },
+    {
+      "place": "14-yantian.png",
+      "jsHeap": {
+        "used": 114563567,
+        "total": 258091131,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 119688,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 83060
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 328664,
+            "peakWorkingSetSize": 359652,
+            "privateBytes": 810896
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1378780,
+            "peakWorkingSetSize": 2583104,
+            "privateBytes": 1328276
+          }
+        }
+      ]
+    },
+    {
+      "place": "15-dapeng.png",
+      "jsHeap": {
+        "used": 326785228,
+        "total": 394776192,
+        "limit": 4294705152
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 113620,
+            "peakWorkingSetSize": 279200,
+            "privateBytes": 76836
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 335908,
+            "peakWorkingSetSize": 359652,
+            "privateBytes": 835812
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 48984,
+            "peakWorkingSetSize": 49976,
+            "privateBytes": 13588
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 1498756,
+            "peakWorkingSetSize": 2583104,
+            "privateBytes": 1452960
+          }
+        }
+      ]
+    }
+  ],
+  "gpu": {
+    "features": {
+      "2d_canvas": "disabled_software",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "disabled_software",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "disabled_off",
+      "rasterization": "disabled_software",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "disabled_software",
+      "video_encode": "disabled_software",
+      "webgl": "disabled_off",
+      "webgl2": "disabled_off",
+      "webgpu": "disabled_off",
+      "webnn": "disabled_off"
+    },
+    "info": {
+      "auxAttributes": {
+        "amdSwitchable": false,
+        "canSupportThreadedTextureMailbox": false,
+        "directMLFeatureLevel": "Not supported",
+        "dx12FeatureLevel": "Not supported",
+        "glImplementationParts": "(gl=none,angle=none)",
+        "glResetNotificationStrategy": 0,
+        "inProcessGpu": true,
+        "initializationTime": 0,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "optimus": false,
+        "overlayInfo": {
+          "bgra8OverlaySupport": "NONE",
+          "directComposition": false,
+          "nv12OverlaySupport": "NONE",
+          "p010OverlaySupport": "NONE",
+          "rgb10a2OverlaySupport": "NONE",
+          "supportsOverlays": false,
+          "yuy2OverlaySupport": "NONE"
+        },
+        "passthroughCmdDecoder": false,
+        "sandboxed": false,
+        "skiaBackendType": "None",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported"
+      },
+      "gpuDevice": [
+        {
+          "active": false,
+          "deviceId": 11545,
+          "deviceString": "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "driverVersion": "32.0.16.1742",
+          "gpuPreference": 3,
+          "revision": 161,
+          "subSysId": -1909125060,
+          "vendorId": 4318
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 2,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 0,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 140,
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVersion": "10.0.26100.9818",
+          "gpuPreference": 0,
+          "revision": 0,
+          "subSysId": 0,
+          "vendorId": 5140
+        }
+      ]
+    }
+  },
+  "liveScene": {
+    "lines": 5,
+    "trains": 29,
+    "speed": 4
+  },
+  "audio": {
+    "clips": 449,
+    "seconds": 1.5150833333333333
+  },
+  "rendererCrashes": [],
+  "completed": true
+}

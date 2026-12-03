@@ -7,6 +7,12 @@ protocol.registerSchemesAsPrivileged([{scheme:'metro',privileges:{standard:true,
 const workspace=app.isPackaged?path.dirname(process.execPath):path.resolve(__dirname,'..');
 const userData=process.env.SZ_USER_DATA||path.join(workspace,'.runtime');fs.mkdirSync(userData,{recursive:true});app.setPath('userData',userData);
 app.commandLine.appendSwitch('disable-features','HardwareMediaKeyHandling');
+const renderFile=path.join(userData,'render-settings.json');
+let highRefresh=process.env.SZ_HIGH_REFRESH==='1'||process.argv.includes('--high-refresh');
+try{if(process.env.SZ_HIGH_REFRESH===undefined)highRefresh=JSON.parse(fs.readFileSync(renderFile,'utf8')).highRefresh===true||highRefresh;}catch{}
+// Chromium's on-screen compositor uses the native display refresh by default.
+// setFrameRate only affects off-screen windows in this Electron version.
+if(highRefresh){app.commandLine.appendSwitch('disable-frame-rate-limit');app.commandLine.appendSwitch('disable-gpu-vsync');}
 app.whenReady().then(()=>{
   const saves=path.join(workspace,'saves');fs.mkdirSync(saves,{recursive:true});
   ipcMain.handle('blueprint:save',(event,json)=>{
@@ -21,10 +27,14 @@ app.whenReady().then(()=>{
     if(url.host!=='app'||!target.startsWith(root+path.sep))return new Response('Forbidden',{status:403});
     return net.fetch(pathToFileURL(target).toString());
   });
-  const win=new BrowserWindow({width:1600,height:980,minWidth:1100,minHeight:760,show:process.env.SZ_CAPTURE!=='1',backgroundColor:'#0b1721',title:'造一座地铁：深圳',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  const win=new BrowserWindow({width:1600,height:980,useContentSize:true,minWidth:1100,minHeight:760,show:process.env.SZ_CAPTURE!=='1',backgroundColor:'#0b1721',title:'造一座地铁：深圳',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:true}});
+  win.webContents.setFrameRate(highRefresh?120:60);
+  ipcMain.handle('render:settings',()=>({highRefresh}));
+  ipcMain.handle('render:high-refresh',(event,value)=>{if(!event.senderFrame.url.startsWith('metro://app/')||typeof value!=='boolean')throw Error('Invalid render setting');fs.writeFileSync(renderFile,JSON.stringify({highRefresh:value}));win.webContents.setFrameRate(value?120:60);if(value!==highRefresh){const args=process.argv.slice(1).filter(v=>!['--high-refresh','--resume-city'].includes(v));if(!args.includes('--no-sandbox'))args.unshift('--no-sandbox');app.relaunch({args:args.concat('--resume-city')});app.exit(0);}return {highRefresh:value};});
   win.webContents.session.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!['metro:','file:','devtools:','blob:','data:'].includes(new URL(details.url).protocol)}));
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.session.on('will-download',(_event,item)=>item.setSavePath(path.join(saves,path.basename(item.getFilename()))));
-  win.loadURL('metro://app/index.html');
+  const params=new URLSearchParams();if(process.env.SZ_CAPTURE==='1')params.set('capture','1');if(process.argv.includes('--resume-city'))params.set('resume','1');
+  win.loadURL('metro://app/index.html'+(params.size?'?'+params:''));
 });
 app.on('window-all-closed',()=>app.quit());

@@ -4,4 +4,8 @@ import App from './App';
 import './style.css';
 import './v12.css';
 import './v13.css';
+import './v14.css';
+import {installFrameProbe} from './rendering';
+import {installSpeedKeys} from './CityControls';
+installFrameProbe();installSpeedKeys();
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

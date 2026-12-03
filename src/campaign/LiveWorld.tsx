@@ -1,3 +1,4 @@
+import {useShallow} from 'zustand/react/shallow';
 import {useEffect,useState} from 'react';
 import {useCampaign} from './state';
 import {useOperations} from '../simulation/client';
@@ -5,12 +6,12 @@ import {useStore} from '../store';
 import {HOTSPOTS} from './objectives';
 
 export function WorldClock(){
- const g=useCampaign(),o=useOperations(),c=g.game;
- return <div className="world-clock" aria-label="统一世界时钟"><div><b>{c?`${c.year}.${String(c.month+1).padStart(2,'0')}`:'深圳'}</b><progress aria-label="本月进度" value={c?.clockProgress||0} max={1}/></div><div className="speed-control">{[0,1,2,4].map(speed=><button key={speed} aria-pressed={o.speed===speed} className={o.speed===speed?'active':''} onClick={()=>o.set({speed,enabled:true})}>{speed?`${speed}×`:'暂停'}</button>)}</div></div>;
+ const date=useCampaign(useShallow(g=>({year:g.game?.year,month:g.game?.month}))),progress=useCampaign(g=>g.clockProgress),speed=useOperations(o=>o.speed);
+ return <div className="world-clock" aria-label="统一世界时钟"><div><b>{date.year?`${date.year}.${String((date.month||0)+1).padStart(2,'0')}`:'深圳'}</b><progress aria-label="本月进度" value={progress} max={1}/></div><div className="speed-control">{[0,1,2,4].map(value=><button key={value} aria-pressed={speed===value} className={speed===value?'active':''} onClick={()=>useOperations.getState().set({speed:value,enabled:true})}>{value?`${value}×`:'暂停'}</button>)}</div></div>;
 }
 
 export default function MicroGuide(){
- const g=useCampaign(),s=useStore(),[skipped,setSkipped]=useState(()=>localStorage.getItem('sz-guide12-dismissed')==='1'),c=g.game;
+ const g=useCampaign(useShallow(g=>({game:g.game,menu:g.menu,planning:g.planning,mutate:g.mutate}))),s=useStore(),[skipped,setSkipped]=useState(()=>localStorage.getItem('sz-guide12-dismissed')==='1'),c=g.game;
  const active=!!c&&!g.menu&&c.grants[0]===1998&&!c.network.lines.length&&!c.projects.length&&!c.guideDismissed&&!skipped;
  const count=g.planning?s.blueprint.lines.reduce((n,l)=>n+l.stations.length,0):0,step=s.tool==='build'?2:count>=2?3:1;
  useEffect(()=>{document.documentElement.dataset.guide=active?String(step):'';if(!active||step!==2){window.dispatchEvent(new CustomEvent('sz-guide-targets',{detail:[]}));return;}

@@ -16,17 +16,27 @@ export const distance=(a:Point,b:Point)=>Math.hypot(...local(a,b));
 export const midpoint=(a:Point,b:Point):Point=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
 export function pointSegment(p:Point,a:Point,b:Point){const ab=local(b,a),ap=local(p,a),n=ab[0]**2+ab[1]**2,t=n?Math.max(0,Math.min(1,(ab[0]*ap[0]+ab[1]*ap[1])/n)):0;return {distance:Math.hypot(ap[0]-ab[0]*t,ap[1]-ab[1]*t),point:offset(a,ab[0]*t,ab[1]*t),t};}
 export function inRing(p:Point,ring:Point[]){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;}
-export const onLand=(p:Point)=>data.land.some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h)));
+const landGrid=new Map<string,Point[][][]>(),waterGrid=new Map<string,Point[][][]>();
+function indexPolygons(polygons:Point[][][],index:Map<string,Point[][][]>){index.clear();for(const poly of polygons){if(!poly[0]?.length)continue;let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;for(const p of poly[0]){west=Math.min(west,p[0]);east=Math.max(east,p[0]);south=Math.min(south,p[1]);north=Math.max(north,p[1]);}for(let x=Math.floor(west*100);x<=Math.floor(east*100);x++)for(let y=Math.floor(south*100);y<=Math.floor(north*100);y++){const key=x+'_'+y,list=index.get(key)||[];list.push(poly);index.set(key,list);}}}
+const polygonsAt=(p:Point,index:Map<string,Point[][][]>)=>index.get(Math.floor(p[0]*100)+'_'+Math.floor(p[1]*100))||[];
+export const onLand=(p:Point)=>polygonsAt(p,landGrid).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h)));
 let data:EngineeringData={buildings:[],land:[],hills:[],roads:[]};
+export const allBuildingBoxes=()=>data.buildings;
 const grid=new Map<string,BuildingBox[]>();
-export function setEngineering(d:EngineeringData){data=d;stationWaters=[];grid.clear();for(const b of d.buildings){for(let x=Math.floor(b[1]*200);x<=Math.floor(b[3]*200);x++)for(let y=Math.floor(b[2]*200);y<=Math.floor(b[4]*200);y++){const k=x+'_'+y;const arr=grid.get(k)||[];arr.push(b);grid.set(k,arr);}}}
+type RoadSegment={a:Point;b:Point;name:string;order:number};
+const roadGrid=new Map<string,RoadSegment[]>();
+export function roadCandidates(p:Point){const x=Math.floor(p[0]*200),y=Math.floor(p[1]*200),found=new Set<RoadSegment>();for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const segment of roadGrid.get((x+dx)+'_'+(y+dy))||[])found.add(segment);return [...found].sort((a,b)=>a.order-b.order);}
+export function setEngineering(d:EngineeringData){data=d;indexPolygons(d.land,landGrid);waterGrid.clear();setRoadCorridors(d.roads);stationWaters=[];grid.clear();for(const b of d.buildings){for(let x=Math.floor(b[1]*200);x<=Math.floor(b[3]*200);x++)for(let y=Math.floor(b[2]*200);y<=Math.floor(b[4]*200);y++){const k=x+'_'+y;const arr=grid.get(k)||[];arr.push(b);grid.set(k,arr);}}}
 export function nearbyBuildings(p:Point,r=150){const q=offset(p,r,r),s=offset(p,-r,-r),found=new Map<string,BuildingBox>();for(let x=Math.floor(s[0]*200);x<=Math.floor(q[0]*200);x++)for(let y=Math.floor(s[1]*200);y<=Math.floor(q[1]*200);y++)for(const b of grid.get(x+'_'+y)||[])if(b[1]<=q[0]&&b[3]>=s[0]&&b[2]<=q[1]&&b[4]>=s[1])found.set(b[0],b);return [...found.values()];}
-export function snapRoad(p:Point){let best={distance:140,point:p,angle:0,name:''};for(const r of data.roads)for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];if(Math.abs(a[0]-p[0])>0.04||Math.abs(a[1]-p[1])>0.04)continue;const v=pointSegment(p,a,b);if(v.distance<best.distance){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name:r.name};}}return best;}
+export function snapRoad(p:Point){let best={distance:140,point:p,angle:0,name:''};for(const {a,b,name} of roadCandidates(p)){const v=pointSegment(p,a,b);if(v.distance<best.distance){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name};}}return best;}
 export function defaultExits(p:Point,angle:number):Point[]{const a=angle*Math.PI/180;return [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,y])=>offset(p,x*95*Math.cos(a)-y*45*Math.sin(a),x*95*Math.sin(a)+y*45*Math.cos(a)));}
 export function makeStation(p:Point,formation:Formation,n:number):Station{const road=snapRoad(p);return {id:uid(),name:road.name?road.name.replace(/大道|道路|公路|路/g,'')+'站':`新城 ${String(n).padStart(2,'0')} 站`,position:road.point,angle:road.angle,trackwork:'double',platform:FORMATIONS[formation].platform,exits:defaultExits(road.point,road.angle)};}
 export function stationPolygon(s:Station){const a=s.angle*Math.PI/180,l=s.platform/2,w=s.trackwork==='passing'?27:17;return [...[[-l,-w],[l,-w],[l,w],[-l,w],[-l,-w]]].map(([x,y])=>offset(s.position,x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)));}
-export function curve(line:Line,segment:Segment){
+interface CurveResult {points:Point[];length:number;radius:number;speed:number}
+const curveCache=new WeakMap<Segment,{key:string;value:CurveResult}>();
+export function curve(line:Line,segment:Segment):CurveResult{
  const i=line.stations.findIndex(s=>s.id===segment.from),a=line.stations[i].position,b=line.stations[i+1].position;
+ const cacheKey=[line.formation,...a,...b,...line.stations[Math.max(0,i-1)].position,...line.stations[Math.min(line.stations.length-1,i+2)].position,...segment.control].join(','),cached=curveCache.get(segment);if(cached?.key===cacheKey)return cached.value;
  const d=local(b,a),len=Math.hypot(...d),mid=midpoint(a,b),bend=local(segment.control,mid);
  const tangent=(p:Point,q:Point)=>{const d=local(q,p),l=Math.hypot(...d)||1;return [d[0]/l,d[1]/l] as Point;};
  const t0=tangent(line.stations[Math.max(0,i-1)].position,b),t1=tangent(a,line.stations[Math.min(line.stations.length-1,i+2)].position);
@@ -37,7 +47,7 @@ export function curve(line:Line,segment:Segment){
  const ddx=6*u*(c2[0]-2*c1[0])+6*t*(d[0]-2*c2[0]+c1[0]),ddy=6*u*(c2[1]-2*c1[1])+6*t*(d[1]-2*c2[1]+c1[1]);
  const cross=Math.abs(dx*ddy-dy*ddx);if(cross>1e-8)radius=Math.min(radius,Math.max(1,(dx*dx+dy*dy)**1.5/cross));}
  const length=points.slice(1).reduce((s,p,i)=>s+distance(points[i],p),0);
- return {points,length,radius,speed:Math.min(FORMATIONS[line.formation].speed,Math.max(5,Math.floor(Math.sqrt(127*radius*0.18))))};
+ const value={points,length,radius,speed:Math.min(FORMATIONS[line.formation].speed,Math.max(5,Math.floor(Math.sqrt(127*radius*0.18))))};curveCache.set(segment,{key:cacheKey,value});return value;
 }
 export function affectedBuildings(points:Point[]){const candidates=new Map<string,BuildingBox>();for(let i=0;i<points.length;i+=2)for(const b of nearbyBuildings(points[i],100))candidates.set(b[0],b);return [...candidates.values()].filter(b=>{const c:Point=[(b[1]+b[3])/2,(b[2]+b[4])/2],half=distance([b[1],b[2]],[b[3],b[4]])/2;return points.some((p,i)=>i>0&&pointSegment(c,points[i-1],p).distance<half+12);});}
 export function evaluateSegment(line:Line,s:Segment){
@@ -100,11 +110,11 @@ export function nearbyStationName(p:Point,stations:{name:string;position:Point}[
 
 // Station placement uses the same offline geography as the visible map.
 let stationWaters:Point[][][]=[];
-export function setStationWaters(waters:Point[][][]){stationWaters=waters.filter(poly=>area(poly[0])>=100000);}
+export function setStationWaters(waters:Point[][][]){stationWaters=waters.filter(poly=>area(poly[0])>=100000);indexPolygons(stationWaters,waterGrid);}
 export function stationBoundary(p:Point){
- if(!onLand(p)||stationWaters.some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h))))return '🌊 海域无法建站';
+ if(!onLand(p)||polygonsAt(p,waterGrid).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h))))return '🌊 海域无法建站';
  if(data.hills.some(h=>((p[0]-h.x)/h.rx)**2+((p[1]-h.y)/h.ry)**2<.5)&&!nearbyBuildings(p,400).length)return '⛰️ 山体无人区无法建站';
  return '';
 }
 
-export function setRoadCorridors(roads:EngineeringData['roads']){data.roads=roads;}
+export function setRoadCorridors(roads:EngineeringData['roads']){data.roads=roads;roadGrid.clear();let order=0;for(const road of roads)for(let i=1;i<road.points.length;i++){const a=road.points[i-1],b=road.points[i],segment={a,b,name:road.name,order:order++};for(let x=Math.floor(Math.min(a[0],b[0])*200);x<=Math.floor(Math.max(a[0],b[0])*200);x++)for(let y=Math.floor(Math.min(a[1],b[1])*200);y<=Math.floor(Math.max(a[1],b[1])*200);y++){const key=x+'_'+y,list=roadGrid.get(key)||[];list.push(segment);roadGrid.set(key,list);}}}

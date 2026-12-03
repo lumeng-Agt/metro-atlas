@@ -1,0 +1,33 @@
+{
+  "version": "1.4.0",
+  "checks": [
+    "portable manifest is v1.4.0",
+    "packaged HTML and every compiled asset match the final build",
+    "portable package contains no ffmpeg.exe or ffprobe.exe",
+    "ShenzhenSubwayBuilder.exe opens the playable era menu directly",
+    "ShenzhenSubwayBuilder.exe runs v1.4 build interaction offline",
+    "ShenzhenSubwayBuilder.exe uses the normal GPU swap chain",
+    "high refresh toggle restarts and restores the saved city and draft",
+    "开始游戏.cmd opens the playable era menu directly",
+    "开始游戏.cmd runs v1.4 build interaction offline",
+    "开始游戏.cmd uses the normal GPU swap chain",
+    "both launch routes produce no renderer errors or external requests"
+  ],
+  "launches": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "windowMilliseconds": 1177,
+      "playableMenuMilliseconds": 1772
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "windowMilliseconds": 489,
+      "playableMenuMilliseconds": 1153
+    }
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "executableSHA256": "99a4378b57a03e1eda9083094060df6e93de42baf8e1c0e5040193e65f852218",
+  "runtimeSHA256": "9ba4530b08adeae75c13324a95b0fc8e87c5aa2889cfdc894474f8684b9f6c59",
+  "completed": true
+}
