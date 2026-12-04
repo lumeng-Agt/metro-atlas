@@ -130,7 +130,7 @@ describe('v2.2 dispatch and cross-chapter strategy',()=>{
    get().merge(true);expect(get().fund).toBe(reserve);
    get().next();expect(get().episodes[get().index].id).toBe(opening.id);
    expect(currentSite(opening,{...get(),choice:'draw',draw:[[114.106,22.556],[114.044,22.523]]})).toBeNull();
-   get().confirm();
+   get().set({choice:'actual'});get().confirm();get().fastForward();
    const anchor=offset(get().anchor!,360,120);
    get().set({anchor});get().confirm();get().merge(true);
    const before=get().fund;
@@ -140,7 +140,7 @@ describe('v2.2 dispatch and cross-chapter strategy',()=>{
    get().awardPeak();get().awardPeak();
    expect(get().fund).toBeCloseTo(before+.8);
    get().next();expect(get().episodes[get().index].id).toBe(later.id);
-   get().merge(false);
+   get().confirm();get().confirm();get().merge(false);
    const edited=journeyNetwork(history,later.date,true,get().overrides);
    const risks=transferRisks(history,later,edited,get().overrides,[]);
    expect(risks.find(r=>r.name==='会展中心')?.meters).toBeGreaterThan(220);

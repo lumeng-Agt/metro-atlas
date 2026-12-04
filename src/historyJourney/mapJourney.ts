@@ -8,14 +8,17 @@ import {litFootprints} from '../buildingFootprints';
 import {WALK_RADIUS} from '../smartPreview';
 import {sketchPreview} from './sketch';
 import {corridorMetrics,drawnStations,smoothTrack,stationKey,type JourneyLine,type SpatialContext} from './model';
-import {constrainStation,hasPeak,initialPeak,isFinalNetwork,journeyNetwork,ORGANIZATIONS,peakCosts,peakStep,stationAnchors,stationMetrics,type PeakProgress,type PeakScenario} from './decisions';
+import {constrainStation,hasPeak,isFinalNetwork,journeyNetwork,stationAnchors,stationMetrics} from './decisions';
+import {PEAK_CLOCK_RATE,servicePosition,startDispatch,stepDispatch,type DispatchPlan,type DispatchProgress} from './dispatch';
+import {sitePoint} from './stationSites';
+import {paintSiteDiagram} from './stationDiagram';
 import {directCamera,focusStation} from './cameraDirector';
 import {paintTrain,screenPath,samplePath,type ScreenPath} from '../simulation/trainSprites';
 
 const fc=(features:Feature[]):FeatureCollection=>({type:'FeatureCollection',features});
 const feature=(type:'LineString'|'Polygon'|'Point',coordinates:unknown,properties:Record<string,unknown>):Feature=>({type:'Feature',geometry:{type,coordinates} as Feature['geometry'],properties});
 type ScreenStation={s:HistoryStation;color:string;x:number;y:number;d:number};
-interface ScreenLine {line:JourneyLine;path:ScreenPath;stations:ScreenStation[];durations:number[];cycle:number;express:boolean;stops:ScreenStation[];fullDurations:number[];fullCycle:number}
+interface ScreenLine {line:JourneyLine;path:ScreenPath;stations:ScreenStation[];times:number[];cycle:number}
 const tone='#327e68';
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TICK=9;
@@ -61,7 +64,10 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  let rightDown:{x:number;y:number;moved:boolean}|undefined;
  let drawTargets:HistoryStation[]=[];
  let network:JourneyLine[]=[],ghost:JourneyLine[]=[],screens:ScreenLine[]=[],stations:HistoryStation[]=[],nodes:ScreenStation[]=[],allNodes:ScreenStation[]=[],tourPath:ScreenPath|undefined,tourStops:ScreenStation[]=[],networkStations=0,rewritten=0;
- let scenario:PeakScenario|undefined,peak:PeakProgress|undefined,peakClock=0,passedAt=0,peakScreens:{x:number;y:number}[]=[];
+ let dispatch:DispatchPlan|undefined,peak:DispatchProgress|undefined,dispatchTime=0,peakClock=0,peakScreens:{x:number;y:number}[]=[];
+ let siteExits: {name:string;position:Point}[]=[];
+ let overtakes=0;
+ const passing=new Map<string,{delta:number;frame:number}>();
  let dragId:number|null=null,pending:Point|null=null,restorePan=false;
  let site:ReturnType<typeof currentSite>=null,anchors:ReturnType<typeof stationAnchors>=[],walk:ReturnType<typeof stationMetrics>|null=null;
  let currentEpisode=useJourney.getState().episodes[0];
@@ -80,6 +86,9 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  function stationChanged(anchor:Point|null){
   pointerAnchor=anchor;
   walk=site&&anchor?stationMetrics(site,anchor,spatial):null;
+  const option=site?.story.options?.[useJourney.getState().siteOption];
+  siteExits=site?[...site.story.links,...option?.exits||[]].map(link=>({name:link.name,position:sitePoint(site!.sceneStation.position,link)})):[];
+
  }
  function rebuild(){
   const s=useJourney.getState(),e=currentEpisode=decisionView(s.episodes[s.index],s);
@@ -94,7 +103,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   const blind=e.archetype==='blind_corridor'&&s.phase==='corridor';
   routes=blind&&!s.drawing?availableRoutes(e):[];
   site=s.phase==='station'||s.phase==='tour'?currentSite(e,s):null;
-  anchors=site&&s.phase==='station'?stationAnchors(site,spatial):[];
+  anchors=site&&s.phase==='station'&&!site.story.options?stationAnchors(site,spatial):[];
   stationChanged(s.anchor);
   tourLine=s.phase==='tour'?tourCorridor(e,s):null;
   const options:Feature[]=ghost.map(l=>feature('LineString',l.points,{color:'#a185bd',solid:false}));
@@ -142,31 +151,26 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   if(!s.drawing)clearSketch();
   dirty=true;refreshLabels();
   networkStations=new Set(network.flatMap(l=>l.stations.map(st=>stationKey(st.name)))).size;
-  if(!menu&&opened&&hasPeak(e)){
-   scenario=journeyPeak(e,s,spatial,network);
-   peak=initialPeak(scenario);peakClock=0;passedAt=0;
-  }else{scenario=undefined;peak=undefined;}
-  ui.service=peak;
+  resetDispatch();
+ }
+ function resetDispatch(){
+  const s=useJourney.getState();
+  dispatch=s.mode==='history'&&s.phase==='opened'&&hasPeak(currentEpisode)?journeyPeak(currentEpisode,s,spatial,network):undefined;
+  peak=dispatch?startDispatch(dispatch):undefined;
+  ui.service=peak;ui.dispatch=undefined;
+  dispatchTime=peakClock=overtakes=0;
+  passing.clear();
+  dirty=true;
  }
  function project(){
-  const s=useJourney.getState(), zoom=map.getZoom(),mode=s.phase==='opened'?s.organization:'local',pattern=ORGANIZATIONS[mode];
-  peakNames=new Set(scenario?.stations.map(b=>b.name));
+  const s=useJourney.getState(), zoom=map.getZoom();
+  peakNames=new Set(dispatch?.scenario.stations.map(b=>b.name));
   screens=network.map(line=>{
    const path=screenPath(line.points.map(p=>map.project(p)));
    const all=line.stations.map((st,i)=>toScreen(st,line.color,path.lengths[i*12]));
-   const relevant=line.stations.some(st=>peakNames.has(stationKey(st.name)));
-   const express=mode==='express'&&relevant&&all.length>=7;
-   const core=mode==='short'&&relevant&&all.length>=7;
-   const hub=all.findIndex(st=>peakNames.has(stationKey(st.s.name)));
-   const start=core?Math.max(0,hub-3):0, end=core?Math.min(all.length,hub+5):all.length;
-   const stops=all.slice(start,end).filter((st,i,a)=>!express||i===0||i===a.length-1||i%pattern.eligibleStride===0||peakNames.has(stationKey(st.s.name)));
-   const timetable=(served:ScreenStation[],speed:number)=>{
-    const span=[0];
-    for(let i=1;i<served.length;i++)span.push(span[i-1]+(served[i].d===served[i-1].d?0:distance(served[i-1].s.position,served[i].s.position)/speed)+.65);
-    return span;
-   };
-   const durations=timetable(stops,express?390:275),fullDurations=core||express?timetable(all,275):durations;
-   return {line,path,stations:all,durations,cycle:durations.at(-1)!+.65,express,stops,fullDurations,fullCycle:fullDurations.at(-1)!+.65};
+   const times=[0];
+   for(let i=1;i<all.length;i++)times.push(times[i-1]+distance(all[i-1].s.position,all[i].s.position)/275+.65);
+   return {line,path,stations:all,times,cycle:times.at(-1)!+.65};
   });
   const projected=tourLine&&tourLine.points.length>1?smoothTrack(tourLine.points).map(p=>map.project(p)):[];
   tourOffset=0;
@@ -184,7 +188,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   nodes=stations.map(st=>toScreen(st,tourLine?.color||tone));
   currentNames=new Set(nodes.map(n=>n.s.name));
   allNodes=nodes.concat(screens.flatMap(l=>l.stations));
-  peakScreens=scenario?.stations.map(b=>map.project(b.position))||[];
+  peakScreens=dispatch?.scenario.stations.map(b=>map.project(b.position))||[];
   if((labelZoom<12.8)!==(zoom<12.8))refreshLabels();
   dirty=false;
  }
@@ -198,12 +202,18 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   const s=useJourney.getState();cleanupCamera();
   const e=currentEpisode;
   if(s.mode!=='history')return;
-  if(s.phase==='station'&&site){focusStation(map,site.station.position);cleanupCamera=()=>map.stop();return;}
+  if(s.phase==='station'&&site){
+   if(site.story.layout==='viaduct'){
+    const endpoint=siteExits[1].position;
+    cleanupCamera=directCamera(map,{...e,corridorPoints:[site.station.position,endpoint]},[]);
+   }else{focusStation(map,site.station.position);cleanupCamera=()=>map.stop();}
+   return;
+  }
   if(isFinalNetwork(e)){
    map.flyTo({center:[114.045,22.638],zoom:11.35,pitch:32,bearing:-12,duration:reducedMotion()?0:850});return;
   }
-  if(s.phase==='opened'&&scenario?.stations.length){
-   cleanupCamera=directCamera(map,{...e,corridorPoints:scenario.stations.filter(b=>!b.risk||b.key).map(b=>b.position)},[]);return;
+  if(s.phase==='opened'&&dispatch?.scenario.stations.length){
+   cleanupCamera=directCamera(map,{...e,corridorPoints:dispatch.scenario.stations.filter(b=>!b.risk||b.key).map(b=>b.position)},[]);return;
   }
   if(e.archetype==='blind_corridor'&&s.phase==='corridor'){
    cleanupCamera=directCamera(map,{...e,corridorPoints:availableRoutes(e).flatMap(c=>c.points)},[]);return;
@@ -223,21 +233,13 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  const unsubscribe=useJourney.subscribe((s,p)=>{
   const chapter=s.index!==p.index||s.mode!==p.mode||s.recordId!==p.recordId;
   const entry=s.phase!==p.phase;
-  const layout=chapter||entry||s.planning!==p.planning;
-  if(layout||s.drawing!==p.drawing||s.choice!==p.choice||s.draw!==p.draw||s.overrides!==p.overrides||s.historicalOnly!==p.historicalOnly){rebuild();}
+  const layout=chapter||entry||s.siteIndex!==p.siteIndex;
+  if(layout||s.drawing!==p.drawing||s.choice!==p.choice||s.draw!==p.draw||s.draft!==p.draft||s.overrides!==p.overrides||s.historicalOnly!==p.historicalOnly){rebuild();}
   if(layout){map.getCanvas().style.cursor='';endDrag();tourTime=s.tourIndex*TICK/Math.max(1,(tourLine?.stations.length||1)-1);lastStop=-1;ui.tour=undefined;audio.pause();focus();}
   if(s.drawing!==p.drawing){map.getCanvas().style.cursor=s.drawing?'crosshair':'';if(!s.drawing)clearSketch();}
-  if(s.fleetOrders!==p.fleetOrders||s.retrofits!==p.retrofits||s.peakRun!==p.peakRun){
-   if(scenario&&s.phase==='opened'){
-    scenario=journeyPeak(currentEpisode,s,spatial,network);
-    peak=initialPeak(scenario);ui.service=peak;peakClock=0;passedAt=0;dirty=true;
-   }
-  }
-  if(s.organization!==p.organization||s.headway!==p.headway){
-   if(scenario&&peak?.failed){peak=initialPeak(scenario);ui.service=peak;peakClock=0;}
-   if(s.organization!==p.organization)dirty=true;
-  }
-  if(s.anchor!==p.anchor&&s.phase==='station')stationChanged(s.anchor);
+  if(!layout&&(s.fleetOrders!==p.fleetOrders||s.retrofits!==p.retrofits||s.peakRun!==p.peakRun||s.tactics!==p.tactics||s.organization!==p.organization||s.headway!==p.headway)&&dispatch)resetDispatch();
+  if((s.anchor!==p.anchor||s.siteOption!==p.siteOption)&&s.phase==='station')stationChanged(s.anchor);
+  if(s.dispatchLine!==p.dispatchLine)map.setPaintProperty('journey-network-line','line-width',s.dispatchLine?['case',['==',['get','key'],s.dispatchLine],6.5,4]:4);
   if(s.tourJump!==p.tourJump){
    tourTime=s.tourIndex*TICK/Math.max(1,(tourLine?.stations.length||1)-1);lastStop=-1;
    const stop=tourLine?.stations[s.tourIndex];
@@ -259,6 +261,17 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
    return;
   }
   if(s.phase==='corridor'&&currentEpisode.archetype==='blind_corridor')return;
+  if(dispatch){
+   const station=dispatch.scenario.stations.find((_,i)=>peakScreens[i]&&Math.hypot(peakScreens[i].x-e.point.x,peakScreens[i].y-e.point.y)<34);
+   if(station){
+    const serves=(l:ScreenLine)=>l.stations.some(st=>stationKey(st.s.name).replace(/^深圳北站$/,'深圳北')===station.name);
+    const line=station.risk?.line??screens.find(l=>l.line.key===s.dispatchLine&&serves(l))?.line.key??screens.find(serves)?.line.key;
+    s.set({dispatchStation:station.name,dispatchLine:line??null,selected:null,hovered:null,drawer:'none'});return;
+   }
+   const hit=map.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:['journey-network-line']})
+    .find(item=>dispatch!.lines.some(line=>line.key===item.properties.key));
+   if(hit){s.set({dispatchLine:hit.properties.key,dispatchStation:null,selected:null,hovered:null,drawer:'none'});return;}
+  }
   const st=allNodes.find(st=>Math.hypot(st.x-e.point.x,st.y-e.point.y)<16);
   if(st){s.set({selected:st.s,hovered:null});announce(st.s.name);return;}
   for(const l of screens)if(l.line.points.slice(1).some((b,i)=>pointSegment(p,l.line.points[i],b).distance<9*156543*Math.cos(p[1]*Math.PI/180)/Math.pow(2,map.getZoom()))){s.set({line:l.line.key,drawer:'growth'});break;}
@@ -271,17 +284,22 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   }
   if(s.phase==='station'){
    const marker=ui.stationMarker;
-   map.getCanvas().style.cursor=marker&&Math.hypot(e.point.x-marker.x,e.point.y-marker.y)<28?'grab':'';
+   map.getCanvas().style.cursor=!site?.story.options&&marker&&Math.hypot(e.point.x-marker.x,e.point.y-marker.y)<28?'grab':'';
    return;
   }
   if(s.phase==='corridor'&&currentEpisode.archetype==='blind_corridor')return;
+  if(dispatch){
+   const hits=map.queryRenderedFeatures([[e.point.x-5,e.point.y-5],[e.point.x+5,e.point.y+5]],{layers:['journey-network-line']});
+   map.getCanvas().style.cursor=peakScreens.some(p=>Math.hypot(p.x-e.point.x,p.y-e.point.y)<34)||hits.some(item=>dispatch!.lines.some(l=>l.key===item.properties.key))?'pointer':'';
+   return;
+  }
   const st=allNodes.find(st=>Math.hypot(st.x-e.point.x,st.y-e.point.y)<12)?.s||null;
   if(st?.id!==s.hovered?.id)s.set({hovered:st});
  }
  function down(e:PointerEvent){
   const s=useJourney.getState(), marker=ui.stationMarker;
   if(e.button===2&&s.drawing)rightDown={x:e.clientX,y:e.clientY,moved:false};
-  if(e.button!==0||s.phase!=='station'||!marker)return;
+  if(e.button!==0||s.phase!=='station'||!marker||site?.story.options)return;
   const bounds=container.getBoundingClientRect();
   if(Math.hypot(e.clientX-bounds.left-marker.x,e.clientY-bounds.top-marker.y)>29)return;
   e.preventDefault();e.stopImmediatePropagation();
@@ -394,38 +412,53 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   }
   time+=dt*s.speed;
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
-  let trains=0,cars=0,drawn=0;
-  const operationalHeadway=scenario?peakCosts(scenario,s.headway,s.organization).actualHeadway:s.headway;
+  let trains=0,cars=0,drawn=0,expressCount=0;
+  const dispatchDelta=s.whitepaper?0:dt*s.speed*PEAK_CLOCK_RATE;
+  dispatchTime+=dispatchDelta;
+  const pointOn=(l:ScreenLine,from:number,to:number,progress:number)=>{
+   const a=l.stations[from].d,b=l.stations[to].d;
+   return a+(b-a)*progress;
+  };
+  const drawTrain=(l:ScreenLine,d:number,direction:number,express=false,lane=0)=>{
+   const p=samplePath(l.path,d);
+   if(p.x< -100||p.x>w+100||p.y< -100||p.y>h+100)return;
+   cars+=paintTrain(ctx,l.path,d,direction,l.line.color,zoom,false,express,lane);drawn++;
+   if(express)expressCount++;
+  };
   for(const l of screens){
-   const mixed=l.fullDurations!==l.durations;
-   const count=Math.min(10,Math.max(mixed?3:1,Math.ceil(l.fullCycle/(operationalHeadway/20))));
+   const service=dispatch?.lines.find(line=>line.key===l.line.key);
+   if(service){
+    const regular:{d:number;direction:number;key:number}[]=[];
+    for(const run of service.services)for(let i=0;i<run.count;i++){
+     trains++;
+     const train=servicePosition(run,i,dispatchTime);
+     const d=pointOn(l,train.from,train.to,train.fraction),express=run.mode==='express';
+     const atStop=train.fraction===0||train.fraction===1;
+     drawTrain(l,d,train.direction,express,express&&!atStop?train.direction*5:0);
+     if(probe&&run.mode==='local')regular.push({d,direction:train.direction,key:i});
+     if(express&&probe)for(const other of regular){
+      if(other.direction!==train.direction)continue;
+      const key=l.line.key+'/'+i+'/'+other.key+'/'+train.direction;
+      const delta=(d-other.d)*train.direction,prior=passing.get(key);
+      if(prior?.frame===drawnFrames-1&&prior.delta<0&&delta>=0&&delta-prior.delta<42)overtakes++;
+      passing.set(key,{delta,frame:drawnFrames});
+     }
+    }
+    continue;
+   }
+   const count=Math.min(10,Math.max(1,Math.ceil(l.cycle/(s.headway/20))));
    for(const direction of [1,-1])for(let i=0;i<count;i++){
     trains++;
-    const special=mixed&&i%2===1,stops=special?l.stops:l.stations,timetable=special?l.durations:l.fullDurations,cycle=special?l.cycle:l.fullCycle;
-    const cyclePhase=(time+i*cycle/count)%cycle,phase=direction>0?cyclePhase:cycle-cyclePhase;
-    let k=1;while(k<timetable.length-1&&timetable[k]<phase)k++;
-    const travel=timetable[k]-timetable[k-1]-.65, elapsed=phase-timetable[k-1];
-    const a=stops[k-1],b=stops[k];if(!a||!b)continue;
-    const d=a.d+(b.d-a.d)*Math.max(0,Math.min(1,elapsed/Math.max(.01,travel))),p=samplePath(l.path,d);
-    if(p.x< -100||p.x>w+100||p.y< -100||p.y>h+100)continue;
-    cars+=paintTrain(ctx,l.path,d,direction,special&&l.express?'#418f85':l.line.color,zoom);drawn++;
-    if(special&&l.express&&elapsed<travel){ctx.strokeStyle='#66b9ac80';ctx.lineWidth=1.5;const tail=samplePath(l.path,d-direction*18);ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(p.x,p.y);ctx.stroke();}
+    const orbit=(time+i*l.cycle/count)%l.cycle,phase=direction>0?orbit:l.cycle-orbit;
+    let k=1;while(k<l.times.length-1&&l.times[k]<phase)k++;
+    const travel=l.times[k]-l.times[k-1]-.65,elapsed=phase-l.times[k-1];
+    drawTrain(l,pointOn(l,k-1,k,Math.max(0,Math.min(1,elapsed/Math.max(.01,travel)))),direction);
    }
   }
   if(s.phase==='station'&&site&&pointerAnchor&&walk){
-   const p=map.project(pointerAnchor);ui.stationMarker={x:p.x,y:p.y};
-   ctx.setLineDash([5,4]);
-   for(const target of walk.landmarks)walkLine(pointerAnchor,target.position,'#358e73aa');
-   for(const target of walk.links)walkLine(pointerAnchor,target.position,'#d08150');
-   if(walk.street.name)walkLine(pointerAnchor,walk.street.position,'#809aa7');
-   ctx.setLineDash([]);
-   for(const [i,a] of anchors.entries()){
-    const q=map.project(a.position);
-    if(Math.hypot(q.x-p.x,q.y-p.y)<15)continue;
-    circle(q.x,q.y,10,paper,'#9b8258');label('ABC'[i],q.x,q.y+4,dark,11);
-   }
-   circle(p.x,p.y,22,'#4c9b7f38');circle(p.x,p.y,11,paper,walk.cost>=.6?'#c36d4a':tone,4);
-   label('拖动站位',p.x,p.y-19,dark);
+   ui.stationMarker=map.project(pointerAnchor);
+   paintSiteDiagram(ctx,map,site,pointerAnchor,walk,siteExits,anchors,s.siteOption,paper,
+    (text,x,y,size)=>label(text,x,y,dark,size));
   }else ui.stationMarker=undefined;
   if(s.phase==='tour'&&site&&s.anchor){
    const p=map.project(site.station.position),q=map.project(s.anchor);
@@ -450,20 +483,24 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
    }
    if(!s.tourPaused)tourTime=Math.min(TICK,tourTime+dt*s.speed);
   }
-  if(peak&&scenario){
-   peakClock+=dt*s.speed;
-   if(peakClock>=.16&&!peak.passed&&!peak.failed){
-    peak=peakStep(peak,peakClock*66,s.headway,s.organization,scenario);peakClock=0;ui.service=peak;
-    if(peak.passed&&!passedAt){passedAt=time;s.awardPeak();}
+  if(peak&&dispatch){
+   peakClock+=dispatchDelta;
+   if(peakClock>=2&&!peak.passed&&!peak.failed){
+    const next=stepDispatch(peak,peakClock,dispatch);
+    peak=next;peakClock=0;ui.service=peak;
+    if(next.passed)s.awardPeak();
    }
+   const scenario=dispatch.scenario;
    for(const [i,p] of peakScreens.entries()){
-    const q=peak.queues[i], good=q<600, color=good?'#4ebfa1':'#cc7951';
-    const wave=passedAt?Math.min(1,(time-passedAt)/2):0;
-    if(wave>0&&wave<1){ctx.globalAlpha=1-wave;circle(p.x,p.y,18+wave*49,'#70d8b82a','#64d8b1',3);ctx.globalAlpha=1;}
+    const q=peak.queues[i],good=q===0,color=good?'#4ebfa1':'#d06749',station=scenario.stations[i];
+    const wave=(dispatchTime-peak.lastBoarded[i])/59;
+    if(wave>=0&&wave<1){ctx.globalAlpha=1-wave;circle(p.x,p.y,19+wave*45,'#85dbb335','#61ca9f',3);ctx.globalAlpha=1;}
+    if(s.dispatchStation===station.name)circle(p.x,p.y,41,'#cdb47526',paper,2);
     circle(p.x,p.y,15+Math.min(25,q/145),good?'#48caa344':'#e0a06550',color,2.5);
-    label(scenario.stations[i].name+' · '+Math.round(q).toLocaleString(),p.x,p.y-30,dark,13);
-    if(scenario.stations[i].risk)label('⚠ 换乘通道偏远',p.x,p.y+38,dark,11);
+    label(station.name+' · '+Math.round(q).toLocaleString(),p.x,p.y-30,dark,13);
+    if(station.risk)label('换乘 '+station.risk.meters+' m',p.x,p.y+38,dark,11);
    }
+   if(probe)ui.dispatch={stations:peakScreens.map((p,i)=>({...p,name:scenario.stations[i].name})),express:expressCount,overtakes,arrivals:peak.arrivalCount};
   }
   ui.network={lines:network.length,stations:networkStations,trains,carriages:trains*4,rewritten};
   const cpu=performance.now()-start;

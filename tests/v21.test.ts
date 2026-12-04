@@ -3,7 +3,7 @@ import {beforeAll,describe,expect,it,vi} from 'vitest';
 import type {EngineeringData,HistoryData,Point} from '../src/types';
 import {distance,offset,setRoadCorridors} from '../src/engine';
 import {blindOptions,chapters,corridorMetrics,corridorVerdict,corridors,episodeView,networkAt,SpatialContext} from '../src/historyJourney/model';
-import {canMerge,constrainStation,initialPeak,journeyNetwork,peakCosts,peakScenario,peakStep,stationAnchors,stationMetrics,stationSite,transferClass,whitepapers} from '../src/historyJourney/decisions';
+import {canMerge,constrainStation,hasPeak,initialPeak,journeyNetwork,peakCosts,peakScenario,peakStep,stationAnchors,stationMetrics,stationSite,transferClass,whitepapers} from '../src/historyJourney/decisions';
 import {hasNearbyStationName,indexStationNames} from '../src/labelCollision';
 import {configureJourney,liveOverrides,readJourney,useJourney} from '../src/historyJourney/state';
 
@@ -22,7 +22,7 @@ describe('v2.1 episode archetypes',()=>{
   for(const date of ['1992-07','2000-05','2002-05','2026-01-06'])expect(byDate(date).archetype).toBe('evolution_beat');
   for(const date of ['2004-12-28','2007-06','2009-09-28','2011-06-28','2016-10-28','2020-08-18','2022-10-28','2024-12-28','2025-12-28','2026-10-01']){
    const e=byDate(date);
-   expect(e.archetype,date).toBe('peak_challenge');
+   expect(hasPeak(e),date).toBe(true);
    expect(peakScenario(e,networkAt(history,date),spatial).stations.length,date).toBeGreaterThanOrEqual(2);
   }
   expect(Object.keys(whitepapers)).toHaveLength(5);
@@ -91,7 +91,7 @@ describe('v2.1 parallel continuity and map text',()=>{
   try{
    configureJourney(history,spatial);
    const state=useJourney.getState(),e=byDate('2004-12-28'),index=episodes.indexOf(e),site=stationSite(e,history)!;
-   state.jump(index); state.confirm();
+   state.jump(index); state.set({choice:'actual'}); state.confirm(); state.fastForward();
    const anchor=offset(site.station.position,125,85);
    state.set({anchor}); state.confirm(); state.merge(true);
    state.next();

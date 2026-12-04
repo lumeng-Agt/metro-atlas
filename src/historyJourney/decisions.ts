@@ -2,6 +2,8 @@ import {distance, local, offset, pointSegment, roadCandidates} from '../engine';
 import type {BuildingBox, HistoryData, HistoryRecord, HistoryStation, Point} from '../types';
 import {isBattle, isOpen, lineKey, networkAt, smoothTrack, stationKey, type Episode, type JourneyLine, type SpatialContext} from './model';
 
+import {sitePoint,siteStoryById,stationStories,type SiteChoice,type SiteStory} from './stationSites';
+
 export const CUTOFF='2026-10-01';
 
 const peakHubs: Record<string, string[]> = {
@@ -21,6 +23,7 @@ const peakHubs: Record<string, string[]> = {
 };
 export type EpisodeArchetype = 'evolution_beat' | 'blind_corridor' | 'peak_challenge';
 export function episodeArchetype(date: string, id: string, records: HistoryRecord[]): EpisodeArchetype {
+ if (!id.startsWith('shenzhen-network-reconciliation') && records.some(r=>isOpen(r)&&r.stations.length>=3)) return 'blind_corridor';
  if (peakHubs[date] && (date !== CUTOFF || id.startsWith('shenzhen-network-reconciliation')) && records.some(isOpen)) return 'peak_challenge';
  if (records.every(r=>r.status==='corridor') || date === '1992-07' || date === '2000-05' || date === '2002-05' || /richu|response|review|study|transition|consultation-2022$|approved-scope|2035|shortturn|access-2015/.test(id)) return 'evolution_beat';
  return records.some(r => r.stations.length >= 3) ? 'blind_corridor' : 'evolution_beat';
@@ -30,12 +33,27 @@ export const isFinalNetwork = (e: Episode) => e.id.startsWith('shenzhen-network-
 export const canMerge = (e: Episode) => !isFinalNetwork(e) && e.date <= CUTOFF && e.focus.some(r => e.records.some(record=>record.id===r.id) && isOpen(r) && r.date <= CUTOFF);
 export const phaseRecord = (e: Episode) => e.focus.find(r => isOpen(r) && r.stations.length > 1 && (e.date!=='2022-11-28'||r.name.startsWith('12号线'))) || e.focus.find(r => r.stations.length) || e.focus[0];
 
-export const hasPeak=(e:Episode)=>e.archetype==='peak_challenge'||(isBattle(e)&&canMerge(e));
+export const hasPeak=(e:Episode)=>Boolean(peakHubs[e.date]&&(e.date!==CUTOFF||isFinalNetwork(e))&&e.records.some(isOpen))||(isBattle(e)&&canMerge({...e,focus:e.records}));
+
+export function corridorRecords(e:Episode){
+ if(isFinalNetwork(e)||e.date>CUTOFF)return [];
+ const records=e.records.filter(r=>isOpen(r)&&r.stations.length>=3);
+ const priority: Record<string,string[]> = {'2016-10-28':['7号线','9号线'],'2022-11-28':['12号线'],'2024-12-28':['13号线']};
+ const preferred=priority[e.date]||[];
+ const order=(r:HistoryRecord)=>preferred.includes(lineKey(r))?preferred.indexOf(lineKey(r)):preferred.length;
+ return records.sort((a,b)=>order(a)-order(b));
+}
+
+export function corridorLabel(record:HistoryRecord){
+ const labels:Record<string,string>={'6号线':'6号线光明','10号线':'10号线坂田','6号线支线':'6号线支线'};
+ return labels[record.name]||lineKey(record);
+}
 
 export interface Rewrite {
  recordId: string;
  stations?: HistoryStation[];
  station?: {name: string; position: Point};
+ sites?: Record<string,SiteChoice>;
 }
 export type Overrides = Record<string, Rewrite>;
 
@@ -67,31 +85,51 @@ export function journeyNetwork(h: HistoryData, date: string, inclusive: boolean,
  });
 }
 
-const streetHubs: Record<string, string[]> = {
- '2004-12-28':['会展中心'], '2007-06':['福田口岸','皇岗（今福田口岸）'],
- '2016-06-28':['车公庙'], '2016-10-28':['车公庙'],
- '2022-10-28':['岗厦北'], '2025-12-28':['湖贝','红岭南'],
-};
 export interface StationSite {
+ story: SiteStory;
  station: HistoryStation;
+ sceneStation: HistoryStation;
  record: HistoryRecord;
  connections: {name:string; position:Point; surface?:boolean; crossing?:number}[];
 }
-export function stationSite(e: Episode, h: HistoryData, overrides: Overrides = {}): StationSite | null {
- const names = streetHubs[e.date] || [];
- for (const name of names) {
-  const record = e.focus.find(r => isOpen(r) && r.stations.some(st => st.name === name));
-  const station = record?.stations.find(st => st.name === name);
-  if (!record || !station) continue;
-  const connections: StationSite['connections'] = journeyNetwork(h, e.date, true, overrides)
-   .filter(l => l.key !== lineKey(record))
-   .flatMap(l => l.stations.filter(st => stationKey(st.name) === stationKey(name)).map(st => ({
-    name:l.key, position:st.position, surface:name === '湖贝' || name === '红岭南', crossing:surfaceDetour(name),
+export function chapterSites(e:Episode,h:HistoryData,overrides:Overrides={}):StationSite[]{
+ const stories=stationStories.filter(story=>story.date===e.date);
+ if(!stories.length)return [];
+ const network=journeyNetwork(h,e.date,true,overrides);
+ return stories.flatMap(story=>{
+  const record=e.records.find(r=>isOpen(r)&&lineKey(r)===story.record&&r.stations.some(st=>stationKey(st.name)===story.station));
+  const archived=record?.stations.find(st=>stationKey(st.name)===story.station);
+  if(!record||!archived)return [];
+  const draftPosition=overrides[record.id]?.stations?.find(st=>stationKey(st.name)===story.station)?.position;
+  const station=draftPosition?{...archived,position:draftPosition}:archived;
+  const connections:StationSite['connections']=network.filter(l=>l.key!==story.record)
+   .flatMap(l=>l.stations.filter(st=>stationKey(st.name)===story.station).map(st=>({
+    name:l.key,position:st.position,surface:story.layout==='offset',crossing:surfaceDetour(story.station),
    })));
-  if (stationKey(name) === '福田口岸') connections.push({name:'福田口岸联检 / 落马洲',position:[114.06412,22.51763],surface:true,crossing:240});
-  if (connections.length) return {station,record,connections};
- }
- return null;
+  if(story.id==='futian-port')connections.push({name:'福田口岸联检 / 落马洲',position:[114.06412,22.51763],surface:true,crossing:240});
+  if(!connections.length)connections.push(...story.links.map(link=>({name:link.name,position:sitePoint(archived.position,link),surface:true})));
+  return [{story,station,sceneStation:archived,record,connections}];
+ });
+}
+export function stationSite(e:Episode,h:HistoryData,overrides:Overrides={}):StationSite|null{
+ return chapterSites(e,h,overrides).find(site=>e.focus.some(r=>r.id===site.record.id))||null;
+}
+export function siteOutcome(site:StationSite,choice:SiteChoice,spatial:SpatialContext){
+ const option=site.story.options?.[choice.option??1];
+ const anchor=choice.position??site.station.position;
+ const base=stationMetrics(site,anchor,spatial);
+ const exits=option?.exits.map(link=>sitePoint(site.sceneStation.position,link))||[];
+ const people=option?spatial.covered([anchor,...exits]).reduce((n,b)=>n+population(b),0):base.people;
+ const initial=stationMetrics(site,site.station.position,spatial);
+ return {people,meters:option?.meters??base.primary.meters,fund:option?.fund??Math.round((initial.cost-base.cost)*6)/10,
+  exits,rideSeconds:option?.rideSeconds??0,accessMinutes:(option?.meters??base.primary.meters)/72};
+}
+export function reinforceLandmark(stations:HistoryStation[],site:StationSite):HistoryStation[]{
+ if(stations.some(st=>stationKey(st.name)===site.story.station))return stations;
+ const before=stations.slice(0,-1);
+ const index=before.reduce((best,st,i)=>pointSegment(site.station.position,st.position,stations[i+1].position).distance<
+  pointSegment(site.station.position,before[best].position,stations[best+1].position).distance?i:best,0);
+ return [...stations.slice(0,index+1),site.station,...stations.slice(index+1)];
 }
 
 // Station coordinates can coincide in the archive even when riders must exit
@@ -162,11 +200,12 @@ export function stationAnchors(site: StationSite, spatial: SpatialContext) {
 
 export const ORGANIZATIONS = {
  local:{label:'全程站站停',speed:1,cycle:1,eligibleStride:1,capacity:1,energy:1},
- short:{label:'高峰核心段小交路加密',speed:1,cycle:.68,eligibleStride:1,capacity:1.18,energy:.87},
- express:{label:'大站快车越行提速',speed:1.42,cycle:.72,eligibleStride:3,capacity:1.24,energy:1.18},
+ short:{label:'核心段小交路加密',speed:1,cycle:.68,eligibleStride:1,capacity:1.18,energy:.87},
+ express:{label:'大站快车越行',speed:1.42,cycle:.72,eligibleStride:3,capacity:1.24,energy:1.18},
 } as const;
 export type Organization = keyof typeof ORGANIZATIONS;
 export const PEAK_LIMIT=750;
+export const STARTING_RESERVE=12;
 export const TRAIN_COST=1.6;
 export const RETROFIT_COST=1.8;
 
@@ -181,8 +220,8 @@ export function transferRisks(history:HistoryData,edition:Episode,network:Journe
   all.push({key:line.key,position:st.position});refs.set(name,all);
  }
  const risks=new Map<string,TransferRisk>();
- const register=(risk:TransferRisk)=>{
-  if(risk.meters>220&&!known.has(risk.name)&&(risks.get(risk.name)?.meters||0)<risk.meters)risks.set(risk.name,risk);
+ const register=(risk:TransferRisk,threshold=220)=>{
+  if(risk.meters>threshold&&!known.has(risk.name)&&(risks.get(risk.name)?.meters||0)<risk.meters)risks.set(risk.name,risk);
  };
  for(const record of history.records){
   if(record.date>edition.date||!isOpen(record))continue;
@@ -204,7 +243,27 @@ export function transferRisks(history:HistoryData,edition:Episode,network:Journe
    if(record&&!overrides[record.id]?.station)register({name,recordId:record.id,line:worst.a.key,connection:worst.b.key,meters:worst.meters,date:record.date});
   }
  }
- return [...risks.values()].sort((a,b)=>b.meters-a.meters);
+ for(const record of history.records){
+  if(!isOpen(record)||record.date>edition.date)continue;
+  for(const [id,choice] of Object.entries(overrides[record.id]?.sites||{})){
+   const story=siteStoryById.get(id);
+   if(!story||story.date>edition.date)continue;
+   const name=id==='caopu-buji'?'布吉':stationKey(story.station);
+   const refsHere=refs.get(name)||[];
+   const line=lineKey(record);
+   if(!refsHere.some(ref=>ref.key===line))continue;
+   const other=refsHere.find(ref=>ref.key!==line);
+   const option=story.options?.[choice.option??1];
+   if(!option&&!choice.position)continue;
+   const scene=record.stations.find(st=>stationKey(st.name)===story.station);
+   if(!scene)continue;
+   const link=story.links[0];
+   const meters=option?.meters??Math.round(distance(choice.position!,other?.position??sitePoint(scene.position,link))+(story.layout==='offset'?35:0));
+   if(story.layout==='offset'&&other)risks.delete(name);
+   register({name,recordId:record.id,line,connection:other?.key??link.name,meters,date:story.date},option?180:220);
+  }
+ }
+ return [...risks.values()].filter(r=>!known.has(r.name)).sort((a,b)=>b.meters-a.meters);
 }
 
 export interface Bottleneck {name:string;position:Point;arrival:number;initial:number;capacity:number;travel:number;key:boolean;risk?:TransferRisk}

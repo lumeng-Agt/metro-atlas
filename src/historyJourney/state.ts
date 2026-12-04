@@ -1,8 +1,12 @@
 import {create} from 'zustand';
 import type {HistoryData,HistoryStation,Point} from '../types';
-import {blindOptions,chapters,corridorMetrics,corridorVerdict,corridors,drawnCorridor,episodeView,isBattle,isOpen,referenceCorridor,stationKey,visibleChapters,type ChapterView,type Corridor,type Episode,type SpatialContext} from './model';
-import {canMerge,hasPeak,isFinalNetwork,journeyNetwork,peakScenario,phaseRecord,stationMetrics,stationSite,TRAIN_COST,RETROFIT_COST,transferRisks,whitepapers,type Organization,type Overrides,type PeakProgress,type TransferRisk} from './decisions';
+import {blindOptions,chapters,corridorMetrics,corridorVerdict,corridors,drawnCorridor,episodeView,isBattle,isOpen,lineKey,referenceCorridor,stationKey,visibleChapters,type ChapterView,type Corridor,type Episode,type SpatialContext} from './model';
+import {canMerge,hasPeak,isFinalNetwork,journeyNetwork,peakScenario,phaseRecord,chapterSites,corridorRecords,reinforceLandmark,siteOutcome,stationSite,TRAIN_COST,RETROFIT_COST,STARTING_RESERVE,transferRisks,whitepapers,type Organization,type Overrides,type PeakProgress,type TransferRisk} from './decisions';
 
+import {compileDispatch,type DispatchSettings} from './dispatch';
+import {siteStoryById} from './stationSites';
+
+type BudgetLog=Record<string,{date:string;amount:number}>;
 export type JourneyPhase = 'corridor'|'reveal'|'station'|'tour'|'opened';
 type Choice = Corridor['id'];
 export interface JourneySave {
@@ -27,6 +31,13 @@ export interface JourneySave {
  fleetOrders?:Record<string,number>;
  retrofits?:string[];
  blueprints?:Overrides;
+ draft?:Overrides;
+ routeDone?:string[];
+ siteIndex?:number;
+ siteOption?:number;
+ tactics?:DispatchSettings;
+ budgetLog?:BudgetLog;
+ retrofitDates?:Record<string,string>;
 }
 interface JourneyState {
  mode:'menu'|'history'|'sandbox';
@@ -38,8 +49,19 @@ interface JourneyState {
  retrofits:string[];
  blueprints:Overrides;
  peakRun:number;
+ draft:Overrides;
+ routeDone:string[];
+ siteIndex:number;
+ siteOption:number;
+ tactics:DispatchSettings;
+ budgetLog:BudgetLog;
+ retrofitDates:Record<string,string>;
+ dispatchLine:string|null;
+ dispatchStation:string|null;
+ fastForward:()=>void;
+ selectTactic:(line:string,settings:Partial<DispatchSettings[string]>)=>void;
+ nextTour:()=>void;
  setView:(view:ChapterView)=>void;
- startPlanning:()=>void;
  buyTrains:()=>void;
  retrofit:(name:string)=>void;
  awardPeak:()=>void;
@@ -79,7 +101,8 @@ interface JourneyState {
 let history:HistoryData;
 let spatial:SpatialContext|undefined;
 const key='sz-journey-v2';
-const emptyStrategy={fund:12,settlements:[] as string[],fleetOrders:{} as Record<string,number>,retrofits:[] as string[],blueprints:{} as Overrides};
+const emptyStage={draft:{} as Overrides,routeDone:[] as string[],siteIndex:0,siteOption:1,dispatchLine:null,dispatchStation:null,tactics:{} as DispatchSettings};
+const emptyStrategy={fund:STARTING_RESERVE,budgetLog:{} as BudgetLog,retrofitDates:{} as Record<string,string>,settlements:[] as string[],fleetOrders:{} as Record<string,number>,retrofits:[] as string[],blueprints:{} as Overrides};
 export const peakKey=(e:Episode)=>e.id;
 const routeKey=(id:string)=>'route:'+id;
 const siteKey=(id:string,name:string)=>'site:'+id+':'+name;
@@ -89,10 +112,19 @@ const list=(value:unknown)=>Array.isArray(value)?[...new Set(value.filter((entry
 const validPoint=(p:unknown):p is Point=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=113.5&&p[0]<=115&&p[1]>=22.3&&p[1]<=23.1;
 function cleanOverrides(value:Overrides|undefined,plans=false):Overrides {
  const allowed=new Map(history?.records.filter(r=>(plans?!isOpen(r):isOpen(r))&&r.date<='2026-10-01'&&!r.eventId.startsWith('shenzhen-network-reconciliation')).map(r=>[r.id,r])||[]);
- return Object.fromEntries(Object.entries(value||{}).filter(([id,v])=>{
+ const edits:Overrides={};
+ for(const [id,v] of Object.entries(value||{})){
   const r=allowed.get(id);
-  return r&&v?.recordId===id&&(v.stations===undefined||Array.isArray(v.stations)&&v.stations.length>=2&&v.stations.length<=102&&v.stations.every(st=>typeof st?.id==='string'&&typeof st?.name==='string'&&validPoint(st.position)))&&(v.station===undefined||r.stations.some(st=>st.name===v.station?.name)&&validPoint(v.station.position));
- }));
+  if(!r||v?.recordId!==id)continue;
+  const stations=Array.isArray(v.stations)&&v.stations.length>=2&&v.stations.length<=102&&v.stations.every(st=>typeof st?.id==='string'&&typeof st?.name==='string'&&validPoint(st.position))?v.stations:undefined;
+  const station=v.station&&r.stations.some(st=>st.name===v.station?.name)&&validPoint(v.station.position)?v.station:undefined;
+  const sites=Object.fromEntries(Object.entries(v.sites||{}).filter(([id,choice])=>{
+   const story=siteStoryById.get(id);
+   return story?.record===lineKey(r)&&story.date===r.date&&choice&&(story.options?choice.option===0||choice.option===1:validPoint(choice.position));
+  }));
+  if(station||stations||Object.keys(sites).length)edits[id]={recordId:id,stations,station,sites};
+ }
+ return edits;
 }
 export function readJourney(episodes:Episode[]):JourneySave|null {
  try {
@@ -103,18 +135,24 @@ export function readJourney(episodes:Episode[]):JourneySave|null {
    !Array.isArray(s.completed)||s.completed.some(id=>!episodes.some(e=>e.id===id))||!Array.isArray(s.draw)||s.draw.length>100||!s.draw.every(validPoint)||
    !Number.isFinite(s.headway)||s.headway<60||s.headway>300)return null;
   return {...s,view:s.view==='chronicle'||!isBattle(episode)?'chronicle':'campaign',planning:s.planning===true,
-   fund:typeof s.fund==='number'&&Number.isFinite(s.fund)?money(s.fund):12,settlements:list(s.settlements),
-   fleetOrders:Object.fromEntries(Object.entries(s.fleetOrders||{}).filter(([id,n])=>episodes.some(e=>e.id===id)&&Number.isSafeInteger(n)&&n>=0&&n%4===0)),
+   fund:typeof s.fund==='number'&&Number.isFinite(s.fund)?money(s.fund):STARTING_RESERVE,settlements:list(s.settlements),
+   fleetOrders:Object.fromEntries(Object.entries(s.fleetOrders||{}).filter(([id,n])=>episodes.some(e=>e.id===id.split('|')[0])&&Number.isSafeInteger(n)&&n>=0&&n%4===0)),
    retrofits:list(s.retrofits).filter(name=>history.records.some(r=>r.stations.some(st=>st.name===name))||name==='福田口岸'),
+   draft:s.draft&&Object.fromEntries(Object.entries(cleanOverrides(s.draft)).filter(([id])=>episode.records.some(r=>r.id===id))),
+   routeDone:list(s.routeDone).filter(id=>corridorRecords(episode).some(r=>r.id===id)),
+   siteIndex:Number.isSafeInteger(s.siteIndex)?Math.max(0,Math.min(s.siteIndex!,5)):0,siteOption:s.siteOption===0?0:1,
+   tactics:Object.fromEntries(Object.entries(s.tactics||{}).filter(([line,setting])=>/^\d+号线(支线)?$/.test(line)&&setting&&['local','short','express'].includes(setting.mode)&&Number.isFinite(setting.headway)&&setting.headway>=60&&setting.headway<=300)),
+   budgetLog:Object.fromEntries(Object.entries(s.budgetLog||{}).filter(([id,entry])=>id.length<180&&entry&&episodes.some(e=>e.date===entry.date)&&Number.isFinite(entry.amount))),
+   retrofitDates:Object.fromEntries(Object.entries(s.retrofitDates||{}).filter(([name,date])=>s.retrofits?.includes(name)&&episodes.some(e=>e.date===date))),
    blueprints:cleanOverrides(s.blueprints,true),historicalOnly:s.historicalOnly===true,anchor:validPoint(s.anchor)?s.anchor:null,overrides:cleanOverrides(s.overrides),
    organization:s.organization&&['local','short','express'].includes(s.organization)?s.organization:'local',
    grades:Object.fromEntries(Object.entries(s.grades||{}).filter(([id,grade])=>episodes.some(e=>e.id===id)&&['S','A','B'].includes(grade))),
    tourIndex:Number.isInteger(s.tourIndex)&&s.tourIndex!>=0?Math.min(110,s.tourIndex!):0};
  }catch{return null;}
 }
-export function decisionView(e:Episode,s:Pick<JourneyState,'recordId'|'planning'|'phase'>):Episode{
+export function decisionView(e:Episode,s:Pick<JourneyState,'recordId'|'phase'>):Episode{
  const episode=episodeView(e,s.recordId);
- if(s.planning&&(s.phase==='corridor'||s.phase==='reveal')&&phaseRecord(episode).stations.length>=3)return {...episode,archetype:'blind_corridor'};
+ if(corridorRecords(e).some(r=>r.id===s.recordId))return {...episode,archetype:'blind_corridor'};
  return episode;
 }
 export const availableRoutes=(e:Episode)=>blindOptions(e,spatial);
@@ -128,60 +166,87 @@ export function chosenCorridor(e:Episode,s:Pick<JourneyState,'draw'|'choice'>&Pa
  return corridors(e,spatial).find(c=>c.id===s.choice)||referenceCorridor(e);
 }
 export function liveOverrides(s: Pick<JourneyState,'historicalOnly'|'overrides'>){return s.historicalOnly?{}:s.overrides;}
-export function currentSite(e:Episode,s:Pick<JourneyState,'historicalOnly'|'overrides'>&Partial<Pick<JourneyState,'choice'|'draw'>>){
- const site=stationSite(e,history,liveOverrides(s));
- if(!site||site.record.id!==phaseRecord(e).id||!s.choice||s.choice==='actual'||(s.choice==='draw'&&(s.draw?.length||0)<2))return site;
+export function currentSite(e:Episode,s:Pick<JourneyState,'historicalOnly'|'overrides'>&Partial<Pick<JourneyState,'choice'|'draw'|'draft'|'siteIndex'|'phase'>>){
+ if(s.phase==='station')return chapterSites(e,history,{...liveOverrides(s),...s.draft})[s.siteIndex??0]||null;
+ const site=stationSite(e,history,{...liveOverrides(s),...s.draft});
+ if(!site||site.record.id!==phaseRecord(e).id||!s.choice||s.choice==='actual'||s.phase==='tour')return site;
  const route=chosenCorridor(e,{...s,choice:s.choice,draw:s.draw||[]});
  const station=route.stations.find(st=>stationKey(st.name)===stationKey(site.station.name));
  return station?{...site,station:{...site.station,position:station.position}}:null;
 }
-export function isRewrite(e:Episode,s:Pick<JourneyState,'choice'|'draw'|'anchor'|'historicalOnly'|'overrides'|'phase'>){
- const site=currentSite(e,s);
- return ((e.archetype==='blind_corridor'||s.phase==='tour'&&canMerge(e))&&s.choice!=='actual'&&(s.choice!=='draw'||s.draw.length>=2))||(canMerge(e)&&Boolean(site&&s.anchor&&(site.station.position[0]!==s.anchor[0]||site.station.position[1]!==s.anchor[1])));
-}
-export function tourCorridor(e:Episode,s:Pick<JourneyState,'choice'|'draw'|'anchor'|'historicalOnly'|'overrides'>):Corridor {
- const c=chosenCorridor(e,s),site=currentSite(e,s);
- if(!site||!s.anchor||site.record.id!==phaseRecord(e).id)return c;
- const index=c.stations.findIndex(st=>st.name===site.station.name);
- if(index<0)return c;
- const stations=c.stations.map((st,i)=>i===index?{...st,position:s.anchor!}:st);
- return {...c,stations,points:c.points.map(p=>p===c.stations[index].position?s.anchor!:p)};
-}
-function defaultRecord(e:Episode) {
- return e.date==='2024-12-28'?e.records.find(r=>r.name.startsWith('13号线'))?.id||null:null;
+export function tourCorridor(e:Episode,s:Pick<JourneyState,'choice'|'draw'|'anchor'|'historicalOnly'|'overrides'|'draft'>):Corridor {
+ const record=phaseRecord(e),edit=s.draft[record.id];
+ const c=chosenCorridor(e,s);
+ const stations=(edit?.stations??c.stations).map(st=>st.name===edit?.station?.name?{...st,position:edit.station.position}:st);
+ return {...c,stations,points:stations.map(st=>st.position),sections:undefined};
 }
 function initial(e:Episode) {
- return {phase:(isFinalNetwork(e)?'opened':'corridor') as JourneyPhase,choice:e.archetype==='blind_corridor'?availableRoutes(e)[0].id:'actual' as Choice};
+ return {phase:(isFinalNetwork(e)?'opened':'corridor') as JourneyPhase,choice:(e.archetype==='blind_corridor'?availableRoutes(e)[0].id:'actual') as Choice};
+}
+function tourRecords(e:Episode){
+ const important=corridorRecords(e);
+ return important.length?important:e.records.filter(r=>isOpen(r)&&r.stations.length>1);
+}
+function afterCorridors(e:Episode,s:JourneyState,draft:Overrides,routeDone:string[],siteIndex=0):Partial<JourneyState>{
+ const site=chapterSites(e,history,{...liveOverrides(s),...draft})[siteIndex];
+ return {draft,routeDone,siteIndex,siteOption:1,phase:site?'station':'tour',
+  recordId:site?.record.id??tourRecords(e)[0]?.id??null,choice:'actual',draw:[],drawing:false,dragging:false,
+  anchor:site?.station.position??null,tourIndex:0,tourPaused:false,selected:null,hovered:null,subtitle:''};
+}
+function routeDraft(e:Episode,s:JourneyState){
+ const r=phaseRecord(e);
+ if(s.choice==='actual')return s.draft;
+ let stations=chosenCorridor(e,s).stations;
+ for(const site of chapterSites(e,history,liveOverrides(s)).filter(site=>site.record.id===r.id))stations=reinforceLandmark(stations,site);
+ return {...s.draft,[r.id]:{recordId:r.id,stations}};
+}
+function cash(s:JourneyState,date:string,id:string,amount:number,replace=false){
+ const old=s.budgetLog[id];
+ const unit=replace?(old?.amount??0):0;
+ const fund=money(s.fund+amount-unit);
+ return {fund,budgetLog:{...s.budgetLog,[id]:{date,amount:Math.round((unit+fund-s.fund)*10)/10}}};
 }
 export const useJourney=create<JourneyState>((set,get)=>({
- ...emptyStrategy,view:'campaign',planning:false,peakRun:0,mode:'menu',episodes:[],index:0,recordId:null,phase:'corridor',choice:'actual',draw:[],drawing:false,anchor:null,dragging:false,selected:null,hovered:null,
- headway:180,organization:'local',speed:1,tourIndex:0,tourJump:0,tourPaused:false,drawer:'none',line:'1号线',completed:[],grades:{},overrides:{},historicalOnly:false,whitepaper:false,subtitle:'',audio:false,set,
+ ...emptyStrategy,...emptyStage,view:'campaign',planning:false,peakRun:0,mode:'menu',episodes:[],index:0,recordId:null,phase:'corridor',choice:'actual',draw:[],drawing:false,anchor:null,dragging:false,selected:null,hovered:null,
+ headway:120,organization:'local',speed:1,tourIndex:0,tourJump:0,tourPaused:false,drawer:'none',line:'1号线',completed:[],grades:{},overrides:{},historicalOnly:false,whitepaper:false,subtitle:'',audio:false,set,
  setView:view=>set({view,hovered:null}),
- startPlanning:()=>{
-  const s=get(),e=episodeView(s.episodes[s.index],s.recordId);
-  if(s.phase!=='corridor'||phaseRecord(e).stations.length<3)return;
-  set({planning:true,choice:availableRoutes(e)[0].id,draw:[]});
+ selectTactic:(line,settings)=>{
+  const s=get(),previous=s.tactics[line]??{mode:s.organization,headway:s.headway};
+  set({tactics:{...s.tactics,[line]:{...previous,...settings}}});
  },
  buyTrains:()=>{
-  const s=get(),e=episodeView(s.episodes[s.index],s.recordId),id=peakKey(e);
+  const s=get(),e=s.episodes[s.index];
   if(s.phase!=='opened'||!hasPeak(e)||s.fund<TRAIN_COST)return;
-  set({fund:money(s.fund-TRAIN_COST),fleetOrders:{...s.fleetOrders,[id]:(s.fleetOrders[id]||0)+4}});
+  const id=s.dispatchLine?peakKey(e)+'|'+s.dispatchLine:peakKey(e);
+  const count=(s.fleetOrders[id]||0)+4;
+  set({...cash(s,e.date,'fleet:'+id+':'+count,-TRAIN_COST),fleetOrders:{...s.fleetOrders,[id]:count}});
  },
  retrofit:name=>{
-  const s=get(),e=episodeView(s.episodes[s.index],s.recordId);
+  const s=get(),e=s.episodes[s.index];
   if(s.phase!=='opened'||!hasPeak(e)||s.fund<RETROFIT_COST||!journeyRisks(e,s).some(r=>r.name===name))return;
-  set({fund:money(s.fund-RETROFIT_COST),retrofits:[...s.retrofits,name]});
+  set({...cash(s,e.date,'retrofit:'+name,-RETROFIT_COST),retrofits:[...s.retrofits,name],retrofitDates:{...s.retrofitDates,[name]:e.date}});
  },
  awardPeak:()=>{
-  const s=get(),e=episodeView(s.episodes[s.index],s.recordId),id=rewardKey(e);
+  const s=get(),e=s.episodes[s.index],id=rewardKey(e);
   if(s.phase!=='opened'||!hasPeak(e)||s.settlements.includes(id))return;
-  set({fund:money(s.fund+2.4),settlements:[...s.settlements,id]});
+  set({...cash(s,e.date,id,2.4),settlements:[...s.settlements,id]});
+ },
+ fastForward:()=>{
+  const s=get(),e=s.episodes[s.index];
+  if(!corridorRecords(e).length||!['corridor','reveal'].includes(s.phase))return;
+  const draft=s.phase==='reveal'?routeDraft(decisionView(e,s),s):s.draft;
+  set(afterCorridors(e,s,draft,corridorRecords(e).map(r=>r.id)));
+ },
+ nextTour:()=>{
+  const s=get(),e=s.episodes[s.index],records=tourRecords(e);
+  const next=records[records.findIndex(r=>r.id===s.recordId)+1];
+  if(s.phase==='tour'&&next)set({recordId:next.id,tourIndex:0,tourPaused:false,subtitle:''});
  },
  jump:index=>{
   const e=get().episodes[Math.max(0,Math.min(get().episodes.length-1,index))];
   if(!e)return;
-  const recordId=defaultRecord(e), view=episodeView(e,recordId);
-  set({mode:'history',index:get().episodes.indexOf(e),recordId,...initial(view),planning:false,peakRun:get().peakRun+1,drawing:false,draw:[],anchor:null,dragging:false,selected:null,hovered:null,
+  const recordId=corridorRecords(e)[0]?.id??null, view=episodeView(e,recordId);
+  set({...emptyStage,mode:'history',index:get().episodes.indexOf(e),recordId,...initial(view),planning:false,peakRun:get().peakRun+1,drawing:false,draw:[],anchor:null,dragging:false,selected:null,hovered:null,
    headway:180,organization:'local',tourIndex:0,tourJump:0,tourPaused:false,drawer:'none',whitepaper:false,subtitle:''});
   localStorage.setItem('sz-last-mode','history');
  },
@@ -189,12 +254,20 @@ export const useJourney=create<JourneyState>((set,get)=>({
   const saved=resume?readJourney(get().episodes):null;
   if(!saved){set({...emptyStrategy,view:'campaign',completed:[],grades:{},overrides:{},historicalOnly:false});get().jump(0);return;}
   get().jump(get().episodes.findIndex(e=>e.id===saved.episodeId));
-  const s=get(),recordId=saved.recordId||null,e=episodeView(s.episodes[s.index],recordId);
-  const site=currentSite(e,{overrides:saved.overrides,historicalOnly:saved.historicalOnly||false,choice:saved.choice,draw:saved.draw});
+  const s=get(),chapter=s.episodes[s.index],recordId=saved.recordId??s.recordId,e=episodeView(chapter,recordId);
+  const vintage=saved.draft===undefined;
+  const legacy={...s,...saved,recordId,draft:{}};
+  const draft=saved.draft??(vintage&&['station','tour'].includes(saved.phase)&&canMerge(e)?routeDraft(e,legacy):{});
+  const sites=chapterSites(e,history,{...saved.overrides,...draft});
+  const siteIndex=vintage?Math.max(0,sites.findIndex(site=>site.record.id===saved.recordId)):saved.siteIndex??0;
+  const site=sites[siteIndex];
+  if(vintage&&saved.phase==='tour'&&site&&saved.anchor){
+   draft[site.record.id]={...draft[site.record.id],recordId:site.record.id,station:{name:site.station.name,position:saved.anchor},sites:{[site.story.id]:{position:saved.anchor}}};
+  }
   let phase=saved.phase;
   if(phase==='station'&&!site)phase=e.archetype==='evolution_beat'?'reveal':canMerge(e)?'tour':'reveal';
   if(phase==='tour'&&!canMerge(e))phase='reveal';
-  set({...emptyStrategy,...saved,recordId,phase,anchor:saved.anchor||((phase==='station')?site?.station.position:null)||null});
+  set({...emptyStrategy,...emptyStage,...saved,draft,siteIndex,recordId:phase==='station'?site?.record.id??recordId:recordId,phase,anchor:saved.anchor||((phase==='station')?site?.station.position:null)||null});
  },
  next:()=>{
   const s=get(),e=s.episodes[s.index];
@@ -204,59 +277,80 @@ export const useJourney=create<JourneyState>((set,get)=>({
   else set({drawer:'timeline'});
  },
  confirm:()=>{
-  const s=get(),e=decisionView(s.episodes[s.index],s);
+  const s=get(),chapter=s.episodes[s.index],e=decisionView(chapter,s),records=corridorRecords(chapter);
   if(s.phase==='corridor'){
    if(e.archetype==='blind_corridor'){
     if(s.choice==='draw'&&s.draw.length<2)return;
     const pick=chosenCorridor(e,s),actual=referenceCorridor(e);
     const grade=spatial?corridorVerdict(corridorMetrics(pick,spatial),corridorMetrics(actual,spatial),s.choice==='actual').grade:(s.choice==='actual'?'S':'B');
     set({phase:'reveal',grades:{...s.grades,[e.id]:grade},drawing:false,hovered:null,selected:null});
-   }else if(e.archetype==='evolution_beat')s.merge(false);
-   else {
-    const site=currentSite(e,s);
-    set({phase:site?'station':'tour',anchor:site?.station.position||null,selected:null,hovered:null});
-   }
-  }else if(s.phase==='reveal'){
-   const site=currentSite(e,s);
-   if(site)set({phase:'station',anchor:site.station.position});
-   else if(canMerge(e))set({phase:'tour',selected:null,hovered:null});
+   }else if(canMerge(e))set(afterCorridors(chapter,s,s.draft,s.routeDone));
    else s.merge(false);
-  }else if(s.phase==='station')set({phase:'tour',dragging:false,selected:null,hovered:null,tourIndex:0,subtitle:''});
-  else if(s.phase==='tour')s.merge(false);
+  }else if(s.phase==='reveal'){
+   if(!records.length){if(canMerge(e))set(afterCorridors(chapter,s,s.draft,s.routeDone));else s.merge(false);return;}
+   const draft=routeDraft(e,s),routeDone=[...new Set([...s.routeDone,phaseRecord(e).id])];
+   const next=records.find(r=>!routeDone.includes(r.id));
+   if(next)set({...initial(episodeView(chapter,next.id)),draft,routeDone,recordId:next.id,draw:[],anchor:null});
+   else set(afterCorridors(chapter,s,draft,routeDone));
+  }else if(s.phase==='station'){
+   const site=currentSite(e,s);
+   if(!site||!s.anchor)return;
+   const id=site.record.id,edit=s.draft[id],changed=site.station.position.some((v,i)=>v!==s.anchor![i]);
+   const choice=site.story.options?{option:s.siteOption}:{position:s.anchor};
+   const draft={...s.draft};
+   if(site.story.options||changed)draft[id]={...edit,recordId:id,
+    station:site.story.options?edit?.station:{name:site.station.name,position:s.anchor},
+    sites:{...edit?.sites,[site.story.id]:choice}};
+   set(afterCorridors(chapter,s,draft,s.routeDone,s.siteIndex+1));
+  }else if(s.phase==='tour')s.merge(true);
  },
  merge:rewrite=>{
-  const s=get(),e=decisionView(s.episodes[s.index],s);
+  const s=get(),chapter=s.episodes[s.index],e=decisionView(chapter,s),open=canMerge({...chapter,focus:chapter.records});
+  if((corridorRecords(chapter).length&&s.phase!=='tour'&&s.phase!=='opened')||s.phase==='opened'&&!isFinalNetwork(e))return;
   if(s.phase==='corridor'&&e.archetype==='blind_corridor')return;
-  const overrides={...s.overrides},blueprints={...s.blueprints};
-  const settlements=[...s.settlements];
-  let adjustment=0;
-  const settle=(receipt:string,delta:number)=>{
-   if(settlements.includes(receipt))return;
-   settlements.push(receipt);adjustment+=delta;
+  const overrides={...s.overrides},blueprints={...s.blueprints},settlements=[...s.settlements];
+  let balance=s;
+  const settle=(id:string,delta:number)=>{
+   if(settlements.includes(id)&&!balance.budgetLog[id])return;
+   if(!settlements.includes(id))settlements.push(id);
+   balance={...balance,...cash(balance,e.date,id,delta,true)};
   };
-  const r=phaseRecord(e),site=canMerge(e)?currentSite(e,s):null;
-  if(rewrite&&isRewrite(e,s)){
-   if(s.choice!=='actual'){
-    const c=chosenCorridor(e,s);
-    const ledger=canMerge(e)?overrides:blueprints;
-    ledger[r.id]={...ledger[r.id],recordId:r.id,stations:c.stations};
-    if(spatial)settle(routeKey(r.id),(corridorMetrics(referenceCorridor(e),spatial).cost-corridorMetrics(c,spatial).cost)*.035);
+  if(open){
+   const sites=chapterSites(chapter,history,s.draft);
+   for(const record of chapter.records.filter(isOpen)){
+    const edit=rewrite?s.draft[record.id]:undefined,previous=overrides[record.id];
+    if(edit)overrides[record.id]=edit;
+    else delete overrides[record.id];
+    if(!spatial)continue;
+    if(edit?.stations||previous?.stations){
+     const view=episodeView(chapter,record.id),actual=referenceCorridor(view);
+     const cost=edit?.stations?(corridorMetrics(actual,spatial).cost-corridorMetrics({...actual,stations:edit.stations,points:edit.stations.map(st=>st.position),sections:undefined},spatial).cost)*.035:0;
+     settle(routeKey(record.id),cost);
+    }
+    for(const site of sites.filter(site=>site.record.id===record.id)){
+     const choice=edit?.sites?.[site.story.id];
+     if(choice||previous?.sites?.[site.story.id])settle(siteKey(record.id,site.story.id),choice?siteOutcome(site,choice,spatial).fund:0);
+    }
    }
-   if(site&&s.anchor){
-    const id=site.record.id;
-    if(spatial)settle(siteKey(id,site.station.name),(stationMetrics(site,site.station.position,spatial).cost-stationMetrics(site,s.anchor,spatial).cost)*.6);
-    overrides[id]={...overrides[id],recordId:id,station:{name:site.station.name,position:s.anchor}};
-   }
-  }else if(canMerge(e))for(const record of e.focus)delete overrides[record.id];
-  set({phase:'opened',overrides,blueprints,settlements,fund:money(s.fund+adjustment),historicalOnly:rewrite?false:s.historicalOnly,completed:[...new Set([...s.completed,e.id])],
+  }else if(rewrite&&s.phase==='reveal'&&s.choice!=='actual'){
+   const r=phaseRecord(e),c=chosenCorridor(e,s);
+   blueprints[r.id]={recordId:r.id,stations:c.stations};
+   if(spatial)settle(routeKey(r.id),(corridorMetrics(referenceCorridor(e),spatial).cost-corridorMetrics(c,spatial).cost)*.035);
+  }
+  set({phase:'opened',overrides,blueprints,settlements,fund:balance.fund,budgetLog:balance.budgetLog,
+   historicalOnly:rewrite?false:s.historicalOnly,completed:[...new Set([...s.completed,e.id])],
    whitepaper:Boolean(whitepapers[e.date]&&(e.date!=='2026-10-01'||isFinalNetwork(e))),selected:null,hovered:null,subtitle:'',drawing:false,dragging:false});
  }
+
 }));
-export function journeyRisks(e:Episode,s:Pick<JourneyState,'historicalOnly'|'overrides'|'retrofits'>,network=journeyNetwork(history,e.date,true,liveOverrides(s))):TransferRisk[]{
- return transferRisks(history,e,network,liveOverrides(s),s.retrofits);
+export function journeyRisks(e:Episode,s:Pick<JourneyState,'historicalOnly'|'overrides'|'retrofits'|'retrofitDates'>,network=journeyNetwork(history,e.date,true,liveOverrides(s))):TransferRisk[]{
+ const retrofits=s.historicalOnly?[]:s.retrofits.filter(name=>!s.retrofitDates[name]||s.retrofitDates[name]<=e.date);
+ return transferRisks(history,e,network,liveOverrides(s),retrofits);
 }
 export function journeyPeak(e:Episode,s:JourneyState,context:SpatialContext,network:ReturnType<typeof journeyNetwork>){
- return peakScenario(e,network,context,s.fleetOrders[peakKey(e)]||0,journeyRisks(e,s,network));
+ const risks=journeyRisks(e,s,network);
+ const scenario=peakScenario(e,network,context,0,risks);
+ return compileDispatch(scenario,network,e,s.tactics,{mode:s.organization,headway:s.headway},s.fleetOrders);
 }
 
 export function configureJourney(h:HistoryData,context?:SpatialContext){
@@ -265,10 +359,10 @@ export function configureJourney(h:HistoryData,context?:SpatialContext){
 }
 useJourney.subscribe((s,p)=>{
  if(s.mode!=='history'||!s.episodes.length||s.dragging)return;
- const keys=['mode','index','recordId','phase','choice','draw','headway','completed','anchor','overrides','historicalOnly','grades','organization','tourIndex','dragging','view','fund','planning','settlements','fleetOrders','retrofits','blueprints'] as const;
+ const keys=['mode','index','recordId','phase','choice','draw','headway','completed','anchor','overrides','historicalOnly','grades','organization','tourIndex','dragging','view','fund','planning','settlements','fleetOrders','retrofits','blueprints','draft','siteIndex','siteOption','routeDone','budgetLog','retrofitDates','tactics'] as const;
  if(keys.every(k=>s[k]===p[k]))return;
  const save:JourneySave={version:2,episodeId:s.episodes[s.index].id,recordId:s.recordId,phase:s.phase,choice:s.choice,draw:s.draw,headway:s.headway,
-  completed:s.completed,anchor:s.anchor,overrides:s.overrides,historicalOnly:s.historicalOnly,grades:s.grades,organization:s.organization,tourIndex:s.tourIndex,view:s.view,planning:s.planning,fund:s.fund,settlements:s.settlements,fleetOrders:s.fleetOrders,retrofits:s.retrofits,blueprints:s.blueprints};
+  completed:s.completed,anchor:s.anchor,overrides:s.overrides,historicalOnly:s.historicalOnly,grades:s.grades,organization:s.organization,tourIndex:s.tourIndex,view:s.view,planning:s.planning,fund:s.fund,settlements:s.settlements,fleetOrders:s.fleetOrders,retrofits:s.retrofits,blueprints:s.blueprints,draft:s.draft,routeDone:s.routeDone,siteIndex:s.siteIndex,siteOption:s.siteOption,tactics:s.tactics,budgetLog:s.budgetLog,retrofitDates:s.retrofitDates};
  try{localStorage.setItem(key,JSON.stringify(save));}catch{}
 });
 declare global {interface Window {__SZ_JOURNEY:{
@@ -278,6 +372,7 @@ declare global {interface Window {__SZ_JOURNEY:{
  render?:{cpu:number;drawnTrains:number;drawnCars:number;frames:number};
  paintedFrames?:{at:number;cpu:number}[];
  service?:PeakProgress;
+ dispatch?:{stations:{name:string;x:number;y:number}[];express:number;overtakes:number;arrivals:number};
  coverage?:{records:number;events:number;stations:number};
  tour?:{x:number;y:number;name:string;cars:number};
  sketch?:{name:string;road:string;reason:string;position:Point;target?:string;buildings:number;rubber?:number;x:number;y:number};

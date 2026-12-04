@@ -25,7 +25,7 @@ fs.writeFileSync(path.join(pack,readmeName),[
  '跟着深圳一起决定 · v'+version,'',
  '完整解压后双击「开始游戏.cmd」，也可直接打开 ShenzhenSubwayBuilder 文件夹内的同名 exe。',
  '保留整个运行时目录。游戏无需安装、Node、服务器或网络。','',
- '跟着深圳建地铁 · 23 章精选战役 / 78 幕完整编年，匿名走廊、暖金试画、配车与换乘改造。',
+ '跟着深圳建地铁 · 23 章精选战役 / 78 幕完整编年，同日逐线定线、13 处名站解谜、地图分线调度和阶段白皮书。',
  '平行深圳 · 原有自由规划沙盒，兼容蓝图与战役存档。','',
 ].join('\r\n'));
 const archive=path.join(pack,'ShenzhenSubwayBuilder-v'+version+'-win-x64.zip');

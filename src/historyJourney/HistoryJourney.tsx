@@ -24,11 +24,11 @@ function Fps(){
  return <output ref={ref} className="journey-fps" aria-label="地图绘制帧率">… FPS</output>;
 }
 export default function HistoryJourney({history,spatial}:{history:HistoryData;spatial:SpatialContext}){
- const s=useJourney(),theme=useStore(st=>st.theme),e=useMemo(()=>decisionView(s.episodes[s.index],s),[s.episodes,s.index,s.recordId,s.planning,s.phase]),[filter,setFilter]=useState(''),[timelineLine,setTimelineLine]=useState('all'),[menuOpen,setMenuOpen]=useState(false);
+ const s=useJourney(),theme=useStore(st=>st.theme),e=useMemo(()=>decisionView(s.episodes[s.index],s),[s.episodes,s.index,s.recordId,s.phase]),[filter,setFilter]=useState(''),[timelineLine,setTimelineLine]=useState('all'),[menuOpen,setMenuOpen]=useState(false);
  const story=useMemo(()=>createStationStories(history,spatial),[history,spatial]);
  const selected=s.selected||s.hovered,station=selected?story(selected):null;
  const hiddenAnswer=e.archetype==='blind_corridor'&&s.phase==='corridor';
- const tour=useMemo(()=>s.phase==='tour'?tourCorridor(e,s):null,[e,s.phase,s.draw,s.choice,s.anchor,s.overrides,s.historicalOnly]);
+ const tour=useMemo(()=>s.phase==='tour'?tourCorridor(e,s):null,[e,s.phase,s.draw,s.choice,s.anchor,s.overrides,s.historicalOnly,s.draft]);
  const tourStop=tour?.stations[Math.min(tour.stations.length-1,s.tourIndex)];
  const service=tourStop?story(tourStop):null;
  const lines=useMemo(()=>[...new Set(history.records.map(lineKey))].sort((a,b)=>parseInt(a)-parseInt(b)),[history]);
@@ -56,7 +56,7 @@ export default function HistoryJourney({history,spatial}:{history:HistoryData;sp
   <section className="mode-cards"><article className="story-entry"><div><small>01 / THE CITY WE BUILT</small><h2>跟着深圳建地铁</h2><p>1992—2026 建设史主线</p></div><button className="journey-primary" data-testid="start-history" onClick={()=>s.begin(false)}>从 1992 年开始 <ArrowRight size={19}/></button><footer>{save&&<button onClick={()=>s.begin(true)}>继续上次 · {save.episodeId===e.id?e.date:s.episodes.find(e=>e.id===save.episodeId)?.date} <ArrowUpRight size={14}/></button>}<button onClick={()=>drawer('timeline')}>全时间轴任选章节 <Clock3 size={14}/></button></footer></article>
    <button className="sandbox-entry" data-testid="start-sandbox" onClick={sandbox}><small>02 / THE CITY YOU IMAGINE</small><h2>平行深圳</h2><p>自由规划沙盒</p><span>一笔新线路，另一种可能。<br/>自由建设 · 地下精修 · 运营试跑</span><ArrowUpRight size={23}/></button>
   </section>
-  <div className="menu-edition"><span>纯离线城市图集 · 540 个站点与站区</span><span>1992.07 <i/> 2026.10.01</span><b>v2.2.0</b></div>
+  <div className="menu-edition"><span>纯离线城市图集 · 540 个站点与站区</span><span>1992.07 <i/> 2026.10.01</span><b>v2.3.0</b></div>
   {s.drawer==='timeline'&&renderTimeline()}
  </main>;
  function renderTimeline(){const list=visible.filter(({episode})=>(timelineLine==='all'||episode.records.some(r=>lineKey(r)===timelineLine))&&[episode.title,episode.date,...episode.records.flatMap(r=>[r.name,...r.stations.map(st=>st.name)])].join(' ').includes(filter));return <aside className="journey-drawer timeline-drawer" role="dialog" aria-label="全时间轴章节"><header><div><small>1992—2026 / CHAPTERS</small><h2>一座城市的下一程</h2></div><button aria-label="关闭抽屉" onClick={()=>s.set({drawer:'none'})}><X size={19}/></button></header>{viewSwitch('时间轴')}<div className="timeline-search"><input autoFocus aria-label="搜索历史章节" placeholder="年份、线路、车站，如 2016 / 湖贝" value={filter} onChange={ev=>setFilter(ev.target.value)}/><select aria-label="按线路筛选时间轴" value={timelineLine} onChange={ev=>setTimelineLine(ev.target.value)}><option value="all">全市时间序</option>{lines.map(l=><option key={l}>{l}</option>)}</select></div><div className="chapter-scroll">{list.map(({episode,index})=><button className={'chapter-row '+(s.index===index?'current':'')} key={episode.id} data-testid={'chapter-'+index} onClick={()=>go(index)}><time>{episode.date.replaceAll('-','.')}</time><span><b>{episode.title}</b><small>{episode.records.map(r=>r.name).slice(0,3).join(' · ')||'城市序章'}</small></span><i>{s.completed.includes(episode.id)?<Check size={15}/>:String(visible.findIndex(row=>row.index===index)+1).padStart(2,'0')}</i></button>)}</div><footer>{visible.length} 幕{s.view==='chronicle'?' · 109 条分期 · 540 个站点与站区':' · 精选建设与通车节点'}</footer></aside>;}
@@ -68,7 +68,7 @@ export default function HistoryJourney({history,spatial}:{history:HistoryData;sp
   {s.subtitle&&s.phase!=='tour'&&<div className="journey-announcement"><TrainFront size={15}/><span>深圳地铁 · {s.subtitle}</span></div>}
   {menuOpen&&<nav className="journey-popover"><button onClick={()=>{setMenuOpen(false);drawer('growth');}}>线路生长履历 <Route size={15}/></button><button onClick={()=>{setMenuOpen(false);s.set({audio:!s.audio});}}>{s.audio?'关闭':'开启'}进站语音 <Volume2 size={15}/></button><button onClick={sandbox}>平行深圳 · 自由规划沙盒 <ArrowUpRight size={15}/></button><button onClick={()=>{setMenuOpen(false);s.set({mode:'menu',drawer:'none'});}}>返回主菜单 <ArrowLeft size={15}/></button></nav>}
   {station&&<aside className="station-story" aria-live="polite"><header><span><MapPin size={15}/> {station.name}</span><button aria-label="关闭车站解读" onClick={()=>s.set({selected:null,hovered:null})}><X size={15}/></button></header><p>{station.text}</p><footer><small>{station.basis} · {station.buildings} 栋步行圈建筑</small>{history.clips.some(c=>c.name===station.name)&&<button aria-label={'试听'+station.name+'报站'} onClick={()=>play(station.name)}><Volume2 size={15}/></button>}</footer></aside>}
-  <DecisionStage e={e} s={s} history={history} spatial={spatial}/>
+  {!s.whitepaper&&<DecisionStage e={e} s={s} history={history} spatial={spatial}/>}
   {service&&<div id="journey-tour-stop" className="tour-stop" data-testid="tour-stop"><div key={service.name}><small>首班车 · 第 {s.tourIndex+1} 站</small><strong>{service.name}</strong><p>{service.text.split(/[；。]/)[0]}。</p></div></div>}
   {s.whitepaper&&<Whitepaper e={e} s={s} history={history} spatial={spatial}/>}
   <div className="journey-footer"><span>深圳 / 一起决定</span><button disabled={hiddenAnswer} onClick={()=>drawer('archive')}>规划档案 <ArrowUpRight size={12}/></button><span>{chapterNumber||'—'} <i/> {visible.length}</span></div>

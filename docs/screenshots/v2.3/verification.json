@@ -1,0 +1,232 @@
+{
+  "version": "2.3.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "host": {
+    "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics        ",
+    "logicalCpus": 32
+  },
+  "checks": [
+    "native Electron content is visible at 1600 × 980",
+    "production map uses its native WebGL compositor",
+    "all 78 events, 109 phases and 540 station areas load offline",
+    "historical data is byte-for-byte identical to the v2.2 baseline",
+    "11号线 starts with three anonymous corridors",
+    "all three routes appear in the map source",
+    "快线盲测 leaves at least 82% map area",
+    "前海湾 replaces the duplicate 2016-06 车公庙 scene",
+    "6 / 10 progress strip starts with Line 6 and ends with peak dispatch",
+    "first decision advances to Line 10 and marks Line 6 complete",
+    "同日多线胶囊 leaves at least 82% map area",
+    "the joint opening offers a first train on both lines",
+    "深圳北站 presents the station concourse and plaza alternatives",
+    "老街 offers 215 m passage versus 18 m cross-platform",
+    "草埔—布吉 follows 老街 in the same chapter",
+    "2011 comparison shows parallel and history scores with an actual Laojie decision",
+    "阶段白皮书 leaves at least 82% map area",
+    "orange map circle selects 老街 and its long transfer",
+    "map-selected retrofit spends ¥1.8 亿 and removes the risk",
+    "大梅沙 has a draggable station and beach-flow diagram",
+    "direct map drag writes the 大梅沙 station coordinate",
+    "14号线 has a selectable running segment away from the bottlenecks",
+    "clicking the actual line activates its tactical controls",
+    "地图分线调度 leaves at least 82% map area",
+    "independent 11/14 express and 3 short-turn strategies coexist",
+    "real arrivals clear all orange rings and award the green stamp in 3.5 to 5 seconds",
+    "gold express physically overtakes a local train in the same direction",
+    "fleet purchase only adds four trains to the map-selected line",
+    "2026 opens the whole 17-line operating network",
+    "incomplete lines stay out of the active map",
+    "2026 全网总览 sustains 90 FPS with P95 frame work below 8 ms",
+    "final whitepaper shows the inherited parallel network",
+    "population coverage is a bounded citywide percentage",
+    "Night Pulse 街区列车 sustains 90 FPS with P95 frame work below 8 ms",
+    "平行深圳 retains the original offline route builder",
+    "portable app and ZIP match the release version",
+    "ZIP extracts with both Chinese launcher names and bundled city data",
+    "ZIP omits local save data and caches",
+    "packaged production assets match the verified build",
+    "ShenzhenSubwayBuilder.exe reaches the dual menu within 10 seconds",
+    "ShenzhenSubwayBuilder.exe plays and advances a real chapter offline",
+    "ShenzhenSubwayBuilder.exe uses the high-refresh production swap chain",
+    "开始游戏.cmd reaches the dual menu within 10 seconds",
+    "开始游戏.cmd plays and advances a real chapter offline",
+    "开始游戏.cmd uses the high-refresh production swap chain",
+    "every ZIP file passes CRC validation",
+    "Electron remained offline with no renderer or map errors"
+  ],
+  "screenshots": [
+    "01-line11-corridors.png",
+    "02-lines6-10-progress.png",
+    "05-shenzhen-north-concourse.png",
+    "03-laojie-cross-platform.png",
+    "04-caopu-buji-viaduct.png",
+    "10-whitepaper-parallel-vs-history.png",
+    "06-dameisha-beach-exits.png",
+    "07-map-dispatch-gold-express.png",
+    "08-peak-cleared.png",
+    "07b-express-cab.png",
+    "09-warm-city-atlas.png",
+    "14-final-whitepaper.png",
+    "11-night-pulse.png",
+    "12-portable-exe.png",
+    "13-portable-cmd.png"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "performance": [
+    {
+      "name": "2026 全网总览",
+      "animationTicks": 1134,
+      "focused": true,
+      "visible": true,
+      "frames": 677,
+      "fps": 144.1,
+      "p95CpuMs": 1,
+      "p95IntervalMs": 8.4
+    },
+    {
+      "name": "Night Pulse 街区列车",
+      "animationTicks": 1126,
+      "focused": true,
+      "visible": true,
+      "frames": 674,
+      "fps": 143.1,
+      "p95CpuMs": 1.7,
+      "p95IntervalMs": 8.4
+    }
+  ],
+  "portable": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "playableMenuMilliseconds": 2946
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "playableMenuMilliseconds": 1615
+    }
+  ],
+  "completed": true,
+  "display": {
+    "refreshHz": 240,
+    "scaleFactor": 1
+  },
+  "gpu": {
+    "features": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgl2": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "info": {
+      "auxAttributes": {
+        "amdSwitchable": false,
+        "canSupportThreadedTextureMailbox": false,
+        "directMLFeatureLevel": "Not supported",
+        "dx12FeatureLevel": "Not supported",
+        "glImplementationParts": "(gl=none,angle=none)",
+        "glResetNotificationStrategy": 0,
+        "inProcessGpu": true,
+        "initializationTime": 0,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "optimus": false,
+        "overlayInfo": {
+          "bgra8OverlaySupport": "NONE",
+          "directComposition": false,
+          "nv12OverlaySupport": "NONE",
+          "p010OverlaySupport": "NONE",
+          "rgb10a2OverlaySupport": "NONE",
+          "supportsOverlays": false,
+          "yuy2OverlaySupport": "NONE"
+        },
+        "passthroughCmdDecoder": false,
+        "sandboxed": false,
+        "skiaBackendType": "None",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported"
+      },
+      "gpuDevice": [
+        {
+          "active": false,
+          "deviceId": 11545,
+          "deviceString": "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "driverVersion": "32.0.16.1742",
+          "gpuPreference": 3,
+          "revision": 161,
+          "subSysId": -1909125060,
+          "vendorId": 4318
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 2,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 0,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 140,
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVersion": "10.0.26100.9818",
+          "gpuPreference": 0,
+          "revision": 0,
+          "subSysId": 0,
+          "vendorId": 5140
+        }
+      ]
+    }
+  },
+  "clearMap": {
+    "快线盲测": 0.8488682138871173,
+    "同日多线胶囊": 0.823052604830995,
+    "阶段白皮书": 0.8287978017378826,
+    "地图分线调度": 0.8275473832110969
+  },
+  "peak": {
+    "elapsed": 499.9764000000002,
+    "queues": [
+      0,
+      0,
+      0
+    ],
+    "arrivals": 71,
+    "overtakes": 57,
+    "wallMs": 4038
+  },
+  "archiveEntries": 706,
+  "archiveSHA256": "599d753d2a65f14242254647a0cd45cc1bff1b80bf318f4d6bd14ad8697fd88d"
+}
