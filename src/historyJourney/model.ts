@@ -1,5 +1,6 @@
 import type {HistoryData,HistoryRecord,HistoryStation,Point,EngineeringData,BuildingBox,Evidence} from '../types';
-import {distance,offset,pointSegment,local} from '../engine';
+import {distance,offset,pointSegment,local,pathLength,roadCandidates,snapRoad,stationBoundary} from '../engine';
+import {areaAt,microPlaces,nearbyCrossing,stationName} from '../places';
 import {CUTOFF,episodeArchetype,phaseRecord,population,type EpisodeArchetype} from './decisions';
 export {CUTOFF,stationAnchors,transferMetrics,type EpisodeArchetype} from './decisions';
 
@@ -8,7 +9,12 @@ export const isOpen=(r:Pick<HistoryRecord,'status'>)=>['operated','opened_or_com
 export const stationKey=(name:string)=>name.replace('皇岗（今福田口岸）','福田口岸');
 export interface Episode {id:string;date:string;title:string;opening:string;outcome:string;source:string;sourceTitle:string;records:HistoryRecord[];focus:HistoryRecord[];kind:'opening'|'plan'|'context';archetype:EpisodeArchetype;corridorPoints?:Point[]}
 export interface JourneyLine {key:string;color:string;stations:HistoryStation[];points:Point[]}
-export function episodeView(e:Episode,recordId:string|null){const record=e.records.find(r=>r.id===recordId);return record?{...e,focus:[record],corridorPoints:undefined}:e;}
+export function episodeView(e:Episode,recordId:string|null):Episode{
+ const record=e.records.find(r=>r.id===recordId);
+ if(!record)return e;
+ const archetype=e.archetype==='blind_corridor'&&record.stations.length<3?'evolution_beat':e.archetype;
+ return {...e,archetype,focus:[record],corridorPoints:undefined};
+}
 export function chapters(h:HistoryData):Episode[]{
  const linesByStation=new Map<string,Set<string>>();
  for(const r of h.records)for(const st of r.stations){const lines=linesByStation.get(stationKey(st.name))||new Set<string>();lines.add(lineKey(r));linesByStation.set(stationKey(st.name),lines);}
@@ -37,6 +43,29 @@ export function chapters(h:HistoryData):Episode[]{
  }
  return episodes;
 }
+export type ChapterView='campaign'|'chronicle';
+const battleDates=new Set([
+ '1992-07','1998-05','2004-12-28','2007-06','2009-09-28','2010-12-28',
+ '2011-06-15','2011-06-16','2011-06-22','2011-06-28','2016-06-28','2016-10-28',
+ '2020-08-18','2020-10-28','2022-10-28','2022-11-28','2022-12-28','2023-12-27',
+ '2024-12-28','2025-12-28','2026-06-28',
+]);
+const battleIds=new Set(['sz-line15-build','shenzhen-network-reconciliation-2026-10-01']);
+export const isBattle=(e:Episode)=>battleDates.has(e.date)||battleIds.has(e.id);
+export function visibleChapters(episodes:Episode[],view:ChapterView){
+ return episodes.map((episode,index)=>({episode,index})).filter(({episode})=>view==='chronicle'||isBattle(episode));
+}
+export function chapterPrelude(e:Episode,episodes:Episode[]){
+ if(e.date==='2004-12-28')return '2000 年西延至会展中心，2002 年再延至世界之窗，两轮修编接起福田与华侨城。';
+ if(e.id==='sz-line15-build')return '2022 年五期环评提出走廊，2023 年获批范围收敛，前海环线率先开工。';
+ if(e.date==='2026-06-28')return '日出剧场段经历工作井始发和区间贯通，沿 13 号线全线逐步推进联调。';
+ if(e.date==='2016-10-28')return '早期站区研究已把 7 号线末端的街巷步行接入纳入选址。';
+ if(e.date==='2022-10-28')return '四期快线建设先贯通东部走廊，再在岗厦北组织四线换乘。';
+ const keys=new Set(e.records.map(lineKey));
+ const related=episodes.filter(p=>p.date<e.date&&!isBattle(p)&&p.records.some(r=>keys.has(lineKey(r))&&!isOpen(r))).at(-1);
+ return related?related.date.slice(0,4)+' 年 · '+related.title:null;
+}
+
 // Date precision is retained: June 2011's openings never leak into the 2010 chapter.
 export function networkAt(h:HistoryData,date:string,inclusive=true):JourneyLine[]{
  const records=h.records.filter(r=>isOpen(r)&&r.date<=CUTOFF&&(inclusive?r.date<=date:r.date<date));
@@ -73,59 +102,210 @@ export class SpatialContext {
  private grid=new Map<string,BuildingBox[]>();
  constructor(public engineering:EngineeringData){for(const b of engineering.buildings){const key=this.cell([(b[1]+b[3])/2,(b[2]+b[4])/2]);const group=this.grid.get(key)||[];group.push(b);this.grid.set(key,group);}}
  private cell(p:Point){return Math.floor(p[0]*200)+':'+Math.floor(p[1]*200);}
- nearby(p:Point,meters=600){const x=Math.floor(p[0]*200),y=Math.floor(p[1]*200),n=Math.ceil(meters/510),boxes:BuildingBox[]=[];for(let a=x-n;a<=x+n;a++)for(let b=y-n;b<=y+n;b++)for(const box of this.grid.get(a+':'+b)||[])if(distance(p,[(box[1]+box[3])/2,(box[2]+box[4])/2])<=meters)boxes.push(box);return boxes;}
- covered(points:Point[]){const boxes=new Map<string,BuildingBox>();for(const p of points)for(const b of this.nearby(p))boxes.set(b[0],b);return [...boxes.values()];}
+ nearby(p:Point,meters=600){const x=Math.floor(p[0]*200),y=Math.floor(p[1]*200),n=Math.ceil(meters/500),boxes:BuildingBox[]=[];for(let a=x-n;a<=x+n;a++)for(let b=y-n;b<=y+n;b++)for(const box of this.grid.get(a+':'+b)||[])if(distance(p,[(box[1]+box[3])/2,(box[2]+box[4])/2])<=meters)boxes.push(box);return boxes;}
+ covered(points:Point[],radius=600){const boxes=new Map<string,BuildingBox>();for(const p of points)for(const b of this.nearby(p,radius))boxes.set(b[0],b);return [...boxes.values()];}
 }
-export interface Corridor {id:'actual'|'alternative'|'district'|'draw';label:string;description:string;points:Point[];sections?:Point[][];stations:HistoryStation[];color:string;express:boolean;engineering?:string;costBasis?:number}
-export function corridors(e:Episode):Corridor[]{
- const r=phaseRecord(e),stations=r.stations,points=[...(e.corridorPoints||stations.map(s=>s.position))],n=parseInt(lineKey(r));
- if(n===15&&points.length>2&&points[0]!==points.at(-1))points.push(points[0]);
- let alternative=[points[0],points.at(-1)!],description='直走端点之间，少绕行；也会错过中途的生活与就业片区。';
- if(n===1&&e.date<='2004-12-28'){
-  if(e.date<'2002'){alternative=points.filter((_,i)=>i!==2);description='沿嘉宾路直取中轴，比较东门与老街的步行覆盖。';}
-  else {alternative=points.slice(0,Math.max(2,points.length-2));description='止于侨城东，世界之窗与华侨城西部仍需地面接驳。';}
- }else if(n===15){alternative=[points[0],points[Math.floor(points.length/3)],points[Math.floor(points.length*2/3)],points[0]];description='收紧成前海核心小环，比较宝安与西乡沿线的接入机会。';}
- else if(n===2){alternative=[points[0],offset(points[Math.floor(points.length/2)],0,-2200),points.at(-1)!];description='贴近滨海走廊，比较景田与华强北的分流机会。';}
- else if(n===5){alternative=[points[0],[114.061,22.549],points.at(-1)!];description='穿过中心区，比较外环串联三关与跨线换乘的价值。';}
- else if(n===11&&points.length>5){alternative=points;description='沿原走廊加密中间停站，比较街区覆盖与机场快线速度。';}
- else if(n===14){alternative=[points[0],offset(points[Math.floor(points.length/2)],-2200,1800),points.at(-1)!];description='绕经旧镇逐站服务，比较东部远距离通勤的时间。';}
- if(points.length===2&&distance(points[0],points[1])<1200)alternative=[points[0],offset(points[0],400,340),points[1]];
- const alternativeStations=n===11&&points.length>5?stations.flatMap((st,i)=>i===stations.length-1?[st]:[st,{id:'trial-infill-'+i,name:'试演加站 '+(i+1),position:[(st.position[0]+stations[i+1].position[0])/2,(st.position[1]+stations[i+1].position[1])/2] as Point}]):alternative.map((p,i)=>({id:'alternative-'+i,name:i===0?stations[0].name:i===alternative.length-1?stations.at(-1)!.name:'试演中间站',position:p}));
+export interface Corridor {
+ id:'actual'|'alternative'|'district'|'draw';
+ label:string;
+ description:string;
+ points:Point[];
+ sections?:Point[][];
+ stations:HistoryStation[];
+ color:string;
+ express:boolean;
+ engineering?:string;
+ costBasis?:number;
+ speed?:number;
+ dwell?:number;
+ trackRate?:number;
+ stationRate?:number;
+ walkRadius?:number;
+ loop?:boolean;
+}
+
+export const corridorColors=['#21856f','#b1682c','#7764a9'];
+// Lateral search offsets follow each line's station order. Magnitudes seed the
+// search in parallel street grids before the local road and catchment checks.
+const corridorOffsets:Record<number,[number,number]> = {
+ 1:[430,-580],2:[-420,670],3:[360,-540],4:[-410,620],5:[430,-540],
+ 6:[-360,560],7:[445,-530],9:[-415,605],10:[-460,610],11:[510,-650],
+ 12:[-350,540],13:[390,-610],14:[-450,650],15:[-420,470],16:[380,-580],
+};
+
+export function referenceCorridor(e:Episode):Corridor{
+ const r=phaseRecord(e),stations=r.stations,points=e.corridorPoints||stations.map(s=>s.position),n=parseInt(lineKey(r));
+ const loop=n===15&&points.length>3;
  const sections=r.id==='sz-line10-east-build:0'?[[points[0],offset(points[0],1350,370)],[offset(points.at(-1)!,-1480,244),points.at(-1)!]] as Point[][]:undefined;
- const pivot=points[Math.floor(points.length/2)], [dx,dy]=local(points.at(-1)!,points[0]);
- const side=Math.min(1800,Math.max(420,Math.hypot(dx,dy)*.18)), direction=Math.atan2(dy,dx)+Math.PI/2;
- const districtPoint=offset(pivot,side*Math.cos(direction),side*Math.sin(direction));
- const district=[points[0],districtPoint,points.at(-1)!];
- const trialStation=(p:Point,i:number,length:number,id:string):HistoryStation=>i===0?{...stations[0],position:p}:i===length-1?{...stations.at(-1)!,position:p}:{id:id+'-'+i,name:id==='district'?'邻侧片区站':'捷径中间站',position:p};
- // Reference unit costs in 亿元/km, rounded from the original Phase I feasibility
- // report and the Phase III / Phase V published project totals.
- const costBasis=referenceRate(e.date);
- const actual:Corridor={id:'actual',label:'当年定案',description:'串联档案所载的站区和换乘节点。',points,sections,stations,color:r.color,costBasis,express:[11,13,14].includes(n),engineering:[3,6].includes(n)?'地下 / 高架':'地下为主'};
- const shortcut=sections?sections.map(segment=>[segment[0],offset(segment[0],...local(segment[1],segment[0]).map(x=>x*.8) as [number,number])]):undefined;
- const sideSections=sections?.map(segment=>[segment[0],offset(segment[1],-180,190)]);
- const lowPoints=e.archetype==='blind_corridor'&&n!==15?[points[0],points.at(-1)!]:alternative;
- return [actual,
-  {id:'alternative',label:'捷径走廊',description,points:lowPoints,sections:shortcut,stations:lowPoints===alternative?alternativeStations:lowPoints.map((p,i)=>trialStation(p,i,lowPoints.length,'shortcut')),color:'#b67c43',costBasis,express:false,engineering:'少站浅埋'},
-  {id:'district',label:'邻侧片区走廊',description:'向一侧街区挪动中间站，比较新覆盖、施工方式与绕行代价。',points:district,sections:sideSections,stations:district.map((p,i)=>trialStation(p,i,district.length,'district')),color:'#79699b',costBasis,express:false,engineering:'外围高架 / 地下接入'},
- ];
+ return {id:'actual',label:'当年定案',description:'档案所载的站区与换乘节点',points:loop?[...points,points[0]]:points,sections,stations,color:r.color,costBasis:referenceRate(e.date),express:[11,13,14].includes(n),engineering:[3,6].includes(n)?'地下与高架':'地下为主',trackRate:[3,6].includes(n)?.79:.94,loop};
 }
-export function blindOptions(e:Episode):Corridor[]{
- const seed=Array.from(e.id).reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
- const choices=corridors(e);
- const order=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]][seed%6];
- return order.map((i,index)=>({...choices[i],label:'方案'+'甲乙丙'[index],color:'#337a67'}));
+
+function sampleAlignment(points:Point[],count:number,loop:boolean):Point[]{
+ const spans=[0];
+ for(let i=1;i<points.length;i++)spans.push(spans[i-1]+distance(points[i],points[i-1]));
+ let j=1;
+ return Array.from({length:count},(_,i)=>{
+  const meters=spans.at(-1)!*i/(loop?count:count-1);
+  while(j<spans.length-1&&spans[j]<meters)j++;
+  const a=points[j-1], [x,y]=local(points[j],a);
+  const t=(meters-spans[j-1])/Math.max(1,spans[j]-spans[j-1]);
+  return offset(a,x*t,y*t);
+ });
 }
-export function drawnCorridor(e:Episode,draw:Point[]):Corridor|null {
- if(draw.length<2)return null;
- const base=corridors(e)[0], first=base.stations[0], last=base.stations.at(-1)!;
- const reverse=distance(draw[0],first.position)+distance(draw.at(-1)!,last.position)>distance(draw[0],last.position)+distance(draw.at(-1)!,first.position);
- const points=reverse?[...draw].reverse():[...draw];
- const trial=points.map((p,i)=>({id:'draw-'+i,name:'试画站 '+(i+1),position:p}));
- if(isOpen(phaseRecord(e))){
-  if(distance(first.position,points[0])<25){trial[0]=first;points[0]=first.position;}else{trial.unshift(first);points.unshift(first.position);}
-  if(distance(last.position,points.at(-1)!)<25){trial[trial.length-1]=last;points[points.length-1]=last.position;}else if(first.name!==last.name){trial.push(last);points.push(last.position);}
+
+function parallelRoad(p:Point,preferred:Point,direction:Point):Point{
+ const [x,y]=direction, length=Math.hypot(x,y)||1;
+ let best=Infinity, position:Point|undefined;
+ for(const road of roadCandidates(preferred)){
+  const hit=pointSegment(preferred,road.a,road.b);
+  if(hit.distance>360)continue;
+  const [dx,dy]=local(road.b,road.a);
+  const alignment=Math.abs(dx*x+dy*y)/(Math.hypot(dx,dy)*length||1);
+  const score=hit.distance+(1-alignment)*150;
+  if(score>=best||stationBoundary(hit.point))continue;
+  best=score;position=hit.point;
  }
- return {id:'draw',label:'亲手试画',description:'按你的落点铺设走廊。',color:'#79699b',points,stations:trial,costBasis:base.costBasis,express:false,engineering:'地下为主'};
+ return position||(!stationBoundary(preferred)?snapRoad(preferred).point:p);
+}
+
+export function namedStation(p:Point,used:Pick<HistoryStation,'name'|'position'>[],target?:string){
+ return target&&!used.some(s=>stationKey(s.name)===stationKey(target))
+  ?target
+  :stationName(p,used,nearbyCrossing(p,roadCandidates(p))||snapRoad(p).name);
+}
+
+function candidatePositions(base:Corridor,count:number,lateral:number,straighten:number,stagger=false):Point[]{
+ const {loop,points}=base;
+ const guides=sampleAlignment(points,count,!!loop);
+ return guides.map((p,i)=>{
+  if(i===0||(!loop&&i===count-1))return p;
+  const before=guides[i-1],after=guides[(i+1)%count];
+  const [dx,dy]=local(after,before),length=Math.hypot(dx,dy)||1;
+  const [ax,ay]=local(before,p),[bx,by]=local(after,p);
+  const taper=loop?1:Math.min(1,i*.7,(count-1-i)*.7);
+  const side=lateral*taper*(stagger&&i%3===0?.2:1);
+  const preferred=offset(p,-dy/length*side+(ax+bx)*straighten,dx/length*side+(ay+by)*straighten);
+  const road=parallelRoad(p,preferred,[dx,dy]);
+  return distance(road,before)>=420&&distance(road,after)>=420?road:p;
+ });
+}
+
+function candidate(base:Corridor,id:'alternative'|'district',positions:Point[],walkRadius:number):Corridor{
+ const end=base.stations.at(-1)!;
+ const used=[base.stations[0],...(!base.loop&&end.name!==base.stations[0].name?[end]:[])];
+ const stations=positions.map((position,i)=>{
+  if(i===0)return used[0];
+  if(i===positions.length-1&&!base.loop)return end;
+  const st={id:id+'-'+i,name:namedStation(position,used),position};used.push(st);
+  return st;
+ });
+ const rapid=id==='alternative';
+ return {...base,id,label:rapid?'干道快线':'邻区接驳',description:rapid?'主干道浅埋与快跑':'街区接驳与换乘分流',
+  points:base.loop?[...positions,positions[0]]:positions,stations,sections:undefined,express:rapid||base.express,
+  engineering:rapid?'干道顺直 · 浅埋':'邻区接驳 · 地下',trackRate:rapid?(base.stations.length===3?.48:.59):.88,stationRate:rapid?.12:.2,walkRadius,
+  speed:rapid?(base.express?1250:1100):base.express?835:620,dwell:rapid?.4:.65};
+}
+
+const corridorCache=new WeakMap<HistoryRecord,WeakMap<SpatialContext,Corridor[]>>();
+export function corridors(e:Episode,spatial?:SpatialContext):Corridor[]{
+ const r=phaseRecord(e),cached=spatial&&corridorCache.get(r)?.get(spatial);
+ if(cached)return cached;
+ const base=referenceCorridor(e);
+ if(base.stations.length<3||base.sections)return [base];
+ const [fastSide,districtSide]=corridorOffsets[parseInt(lineKey(r))]||[370,-560];
+ const count=base.stations.length;
+ const min=Math.max(4,Math.ceil(count*.75)), max=Math.max(min,Math.floor(count*1.2));
+ const guideLength=pathLength(base.points);
+ const fastCount=Math.max(min,Math.min(max,Math.round(guideLength/1350)+(base.loop?0:1)));
+ const districtCount=Math.max(min,Math.min(max,Math.round(guideLength/1140)+(base.loop?0:1)));
+ const basePeople=spatial?corridorMetrics(base,spatial).people:0;
+ function select(id:'alternative'|'district',side:number,preferredCount:number){
+  const rapid=id==='alternative', target=rapid?.83:.94, low=rapid?.7:.75,high=rapid?.92:1.05;
+  const walkRadius=rapid?(count===3?525:lineKey(r)==='6号线支线'?450:560):(count===3?580:600);
+  if(!spatial||!basePeople)return candidate(base,id,candidatePositions(base,preferredCount,side,rapid?.23:.06),walkRadius);
+  let best:Point[]|undefined,bestRadius=walkRadius,bestScore=Infinity;
+  const counts=new Set([preferredCount,Math.max(min,Math.min(max,count)),min,max]);
+  const offsets=[1,.68,1.35,.42,1.75,-.85,2.35,-1.65,3,-2.45,.18,0];
+  const baseCost=(base.trackRate??.94)*guideLength/1000+count*.2;
+  const baseMinutes=guideLength/(base.express?900:620)+Math.max(0,count-2)*.65;
+  for(const radius of [walkRadius,walkRadius-35,walkRadius-70,walkRadius+20]){
+   for(const n of counts){
+    for(const multiplier of offsets)for(const stagger of [false,true]){
+     const positions=candidatePositions(base,n,side*multiplier,rapid?.23:.06,stagger);
+     const line=base.loop?[...positions,positions[0]]:positions;
+     const length=pathLength(line),spacing=length/(line.length-1);
+     const people=catchment(positions,spatial,radius).people,ratio=people/basePeople;
+     const outside=Math.max(0,low-ratio,ratio-high);
+     const crowded=positions.slice(1).filter((p,i)=>distance(p,positions[i])<450).length;
+     const fastCost=(base.stations.length===3?.48:.59)*length/1000+n*.12;
+     const fastMinutes=length/(base.express?1250:1100)+Math.max(0,n-2)*.4;
+     const detour=rapid?(Math.max(0,fastCost/baseCost-.86)+Math.max(0,fastMinutes/baseMinutes-.95))*14:0;
+     const valid=!outside&&(!rapid||(fastCost<baseCost*.9&&fastMinutes<baseMinutes));
+     const score=(valid?0:6)+detour+outside*45+Math.abs(ratio-target)*2+Math.max(0,890-spacing,spacing-1610)/750+
+      crowded*.4+Math.abs(spacing-1250)/16000+Math.abs(1-multiplier)*.08+Number(stagger)*.035+
+      Math.max(0,length/guideLength-1.12)*3;
+     if(score<bestScore){best=positions;bestRadius=radius;bestScore=score;}
+    }
+   }
+   if(bestScore<6)break;
+  }
+  return candidate(base,id,best!,bestRadius);
+ }
+ const options=[base,select('alternative',fastSide,fastCount),select('district',districtSide,districtCount)];
+ if(spatial){
+  let bySpatial=corridorCache.get(r);
+  if(!bySpatial){bySpatial=new WeakMap();corridorCache.set(r,bySpatial);}
+  bySpatial.set(spatial,options);
+ }
+ return options;
+}
+
+export function corridorAreas(c:Corridor):string[]{
+ const stations=c.stations.length>4?c.stations.slice(1,-1):c.stations;
+ const areas=[...new Set(stations.map(s=>areaAt(s.position).name))];
+ const distinct=areas.length>=3?areas:[...new Set([...areas,...c.stations.map(s=>areaAt(s.position).name)])];
+ if(distinct.length<3){
+  for(const st of stations){
+   const nearby=microPlaces().map(place=>({place,meters:distance(st.position,place.position)}))
+    .filter(p=>p.meters<=730&&!distinct.includes(p.place.name)).sort((a,b)=>a.meters-b.meters);
+   const name=nearby[0]?.place.name||roadCandidates(st.position)
+    .map(r=>({name:r.name,meters:pointSegment(st.position,r.a,r.b).distance}))
+    .filter(r=>r.name&&r.name!=='道路走廊'&&r.meters<=140&&!distinct.includes(r.name)).sort((a,b)=>a.meters-b.meters)[0]?.name;
+   if(name)distinct.push(name);
+   if(distinct.length>=3)break;
+  }
+ }
+ if(distinct.length<=4)return distinct;
+ return Array.from({length:4},(_,i)=>distinct[Math.round(i*(distinct.length-1)/3)]);
+}
+
+export function blindOptions(e:Episode,spatial?:SpatialContext):Corridor[]{
+ const seed=Array.from(e.id).reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
+ const choices=corridors(e,spatial);
+ if(choices.length<3)return choices;
+ const order=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]][seed%6];
+ return order.map((i,index)=>({...choices[i],label:'方案'+'甲乙丙'[index],color:corridorColors[index]}));
+}
+
+export function drawnStations(base:Corridor,draw:Point[],targets:HistoryStation[]=[]){
+ const first=base.stations[0],last=base.stations.at(-1)!;
+ const anchors=base.loop?[first]:[first,last];
+ const stops:HistoryStation[]=[];
+ for(const [i,p] of draw.entries()){
+  if([...anchors,...stops].some(st=>distance(st.position,p)<350))continue;
+  const transfer=targets.find(st=>distance(st.position,p)<2);
+  stops.push({id:'draw-'+i,name:namedStation(p,[...anchors,...stops],transfer?.name),position:p});
+ }
+ if(!base.loop&&stops.length>1&&distance(stops[0].position,first.position)+distance(stops.at(-1)!.position,last.position)>
+  distance(stops[0].position,last.position)+distance(stops.at(-1)!.position,first.position))stops.reverse();
+ return [first,...stops,...(!base.loop?[last]:[])];
+}
+export function drawnCorridor(e:Episode,draw:Point[],targets:HistoryStation[]=[]):Corridor|null{
+ if(draw.length<2)return null;
+ const base=referenceCorridor(e),stations=drawnStations(base,draw,targets);
+ const points=stations.map(s=>s.position);
+ if(base.loop)points.push(points[0]);
+ return {...base,id:'draw',label:'亲手试画',description:'按你的落点铺设走廊',color:'#a575b8',points,stations,sections:undefined,express:false,engineering:'地下为主',trackRate:.94};
 }
 export function corridorVerdict(pick: ReturnType<typeof corridorMetrics>, actual: ReturnType<typeof corridorMetrics>, same:boolean){
  const benefit=pick.people/Math.max(1,actual.people)*.64+Math.min(1.6,actual.minutes/Math.max(1,pick.minutes))*.17+Math.min(1.6,actual.cost/Math.max(1,pick.cost))*.19;
@@ -136,13 +316,25 @@ export function corridorVerdict(pick: ReturnType<typeof corridorMetrics>, actual
   '你的走廊'+(people<0?'少覆盖 ':'多覆盖 ')+delta(people,' 人')+'，'+(time<=0?'少用 ':'多用 ')+delta(time,' 分钟',1)+'，'+(cost<=0?'少投入 ':'多投入 ')+delta(cost,' 亿',1)+'。'};
 }
 export const referenceRate=(date:string)=>date<'2005'?5.4:date<'2012'?5.5:date<'2021'?7.3:10.5;
+function catchment(points:Point[],spatial:SpatialContext,radius=600){
+ const boxes=spatial.covered(points,radius);
+ return {boxes,people:Math.round(boxes.reduce((n,b)=>n+population(b),0))};
+}
+const metricsCache=new WeakMap<Corridor,WeakMap<SpatialContext,ReturnType<typeof calculateMetrics>>>();
+function calculateMetrics(c:Corridor,spatial:SpatialContext){
+ const {boxes,people}=catchment(c.stations.map(s=>s.position),spatial,c.walkRadius);
+ const length=(c.sections||[c.points]).reduce((sum,points)=>sum+pathLength(points),0);
+ const unit=c.costBasis??10.5;
+ const cost=+(length/1000*unit*(c.trackRate??.94)+c.stations.length*unit*(c.stationRate??.2)).toFixed(1);
+ const minutes=+(length/(c.speed??(c.express?900:620))+Math.max(0,c.stations.length-2)*(c.dwell??.65)).toFixed(1);
+ return {cost,buildings:boxes.length,people,minutes,length,method:c.engineering||'地下为主',boxes};
+}
 export function corridorMetrics(c:Corridor,spatial:SpatialContext){
- const boxes=spatial.covered(c.stations.map(s=>s.position));
- const people=boxes.reduce((n,b)=>n+population(b),0);
- const length=(c.sections||[c.points]).reduce((sum,points)=>sum+points.slice(1).reduce((n,p,i)=>n+distance(points[i],p),0),0);
- const unit=c.costBasis??10.5, trackRate=c.engineering?.includes('高架') ? .62 : c.engineering?.includes('浅埋') ? .68 : .91;
- const cost=+(length/1000*unit*trackRate+c.stations.length*unit*.2).toFixed(1);
- return {cost,buildings:boxes.length,people:Math.round(people),minutes:Math.round((length/(c.express?900:620)+Math.max(0,c.stations.length-2)*.65)*10)/10,length,method:length>26000?'地下为主 · 外围高架对比':'地下走廊 · 避让密集街区',boxes};
+ let cached=metricsCache.get(c);
+ if(!cached){cached=new WeakMap();metricsCache.set(c,cached);}
+ let metrics=cached.get(spatial);
+ if(!metrics){metrics=calculateMetrics(c,spatial);cached.set(spatial,metrics);}
+ return metrics;
 }
 export const HUBS=['会展中心','车公庙','岗厦北','湖贝','红岭南','罗湖','老街','大剧院','世界之窗','福田口岸','深圳北站','布吉','前海湾','五和','大运'];
 const registeredHubs=new Set(HUBS);

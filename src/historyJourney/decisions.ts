@@ -1,6 +1,6 @@
 import {distance, local, offset, pointSegment, roadCandidates} from '../engine';
 import type {BuildingBox, HistoryData, HistoryRecord, HistoryStation, Point} from '../types';
-import {isOpen, lineKey, networkAt, smoothTrack, stationKey, type Episode, type JourneyLine, type SpatialContext} from './model';
+import {isBattle, isOpen, lineKey, networkAt, smoothTrack, stationKey, type Episode, type JourneyLine, type SpatialContext} from './model';
 
 export const CUTOFF='2026-10-01';
 
@@ -22,13 +22,15 @@ const peakHubs: Record<string, string[]> = {
 export type EpisodeArchetype = 'evolution_beat' | 'blind_corridor' | 'peak_challenge';
 export function episodeArchetype(date: string, id: string, records: HistoryRecord[]): EpisodeArchetype {
  if (peakHubs[date] && (date !== CUTOFF || id.startsWith('shenzhen-network-reconciliation')) && records.some(isOpen)) return 'peak_challenge';
- if (date === '1992-07' || date === '2000-05' || date === '2002-05' || /richu|response|review|study|transition|consultation-2022$|approved-scope|2035|shortturn|access-2015/.test(id)) return 'evolution_beat';
+ if (records.every(r=>r.status==='corridor') || date === '1992-07' || date === '2000-05' || date === '2002-05' || /richu|response|review|study|transition|consultation-2022$|approved-scope|2035|shortturn|access-2015/.test(id)) return 'evolution_beat';
  return records.some(r => r.stations.length >= 3) ? 'blind_corridor' : 'evolution_beat';
 }
 
 export const isFinalNetwork = (e: Episode) => e.id.startsWith('shenzhen-network-reconciliation');
 export const canMerge = (e: Episode) => !isFinalNetwork(e) && e.date <= CUTOFF && e.focus.some(r => e.records.some(record=>record.id===r.id) && isOpen(r) && r.date <= CUTOFF);
-export const phaseRecord = (e: Episode) => e.focus.find(r => isOpen(r) && r.stations.length > 1) || e.focus.find(r => r.stations.length) || e.focus[0];
+export const phaseRecord = (e: Episode) => e.focus.find(r => isOpen(r) && r.stations.length > 1 && (e.date!=='2022-11-28'||r.name.startsWith('12号线'))) || e.focus.find(r => r.stations.length) || e.focus[0];
+
+export const hasPeak=(e:Episode)=>e.archetype==='peak_challenge'||(isBattle(e)&&canMerge(e));
 
 export interface Rewrite {
  recordId: string;
@@ -84,12 +86,18 @@ export function stationSite(e: Episode, h: HistoryData, overrides: Overrides = {
   const connections: StationSite['connections'] = journeyNetwork(h, e.date, true, overrides)
    .filter(l => l.key !== lineKey(record))
    .flatMap(l => l.stations.filter(st => stationKey(st.name) === stationKey(name)).map(st => ({
-    name:l.key, position:st.position, surface:name === '湖贝' || name === '红岭南', crossing:name==='红岭南'?150:undefined,
+    name:l.key, position:st.position, surface:name === '湖贝' || name === '红岭南', crossing:surfaceDetour(name),
    })));
   if (stationKey(name) === '福田口岸') connections.push({name:'福田口岸联检 / 落马洲',position:[114.06412,22.51763],surface:true,crossing:240});
   if (connections.length) return {station,record,connections};
  }
  return null;
+}
+
+// Station coordinates can coincide in the archive even when riders must exit
+// and re-enter. These pedestrian distances are the scenario's surface detours.
+function surfaceDetour(name:string){
+ return name==='红岭南'?245:name==='湖贝'?52:undefined;
 }
 
 const center = (b: BuildingBox): Point => [(b[1]+b[3])/2,(b[2]+b[4])/2];
@@ -153,49 +161,113 @@ export function stationAnchors(site: StationSite, spatial: SpatialContext) {
 }
 
 export const ORGANIZATIONS = {
- local:{label:'全程站站停',speed:1, cycle:1, eligibleStride:1, capacity:1, energy:1},
- short:{label:'高峰核心段小交路加密',speed:1,cycle:.68,eligibleStride:1,capacity:1.55,energy:.87},
- express:{label:'大站快车越行提速',speed:1.42,cycle:.72,eligibleStride:3,capacity:1.22,energy:1.18},
+ local:{label:'全程站站停',speed:1,cycle:1,eligibleStride:1,capacity:1,energy:1},
+ short:{label:'高峰核心段小交路加密',speed:1,cycle:.68,eligibleStride:1,capacity:1.18,energy:.87},
+ express:{label:'大站快车越行提速',speed:1.42,cycle:.72,eligibleStride:3,capacity:1.24,energy:1.18},
 } as const;
 export type Organization = keyof typeof ORGANIZATIONS;
-export interface Bottleneck {name:string;position:Point;arrival:number;initial:number;capacity:number;travel:number;key:boolean}
-export interface PeakScenario {stations:Bottleneck[];goal:number;roundTrip:number}
-export function peakScenario(e: Episode, lines: JourneyLine[], spatial: SpatialContext): PeakScenario {
- const all = lines.flatMap(l=>l.stations.map(s=>({s,key:l.key})));
- const stations = (peakHubs[e.date] || []).flatMap((name,i) => {
-  const refs = all.filter(v=>stationKey(v.s.name)===name || (name==='深圳北'&&v.s.name==='深圳北站'));
-  if (!refs.length) return [];
-  const {position} = refs[0].s, coverage = spatial.nearby(position).reduce((sum,b)=>sum+population(b),0);
-  const access = refs.slice(1).reduce((sum,r)=>sum+Math.min(1,distance(position,r.s.position)/450),0);
-  return [{name,position,arrival:4.5+Math.min(2,coverage/33000)+access*.5,initial:1700-i*190,capacity:780+i*25,travel:92+i*40+access*18,key:i<2}];
+export const PEAK_LIMIT=750;
+export const TRAIN_COST=1.6;
+export const RETROFIT_COST=1.8;
+
+export interface TransferRisk {name:string;recordId:string;meters:number;line:string;connection:string;date:string}
+
+export function transferRisks(history:HistoryData,edition:Episode,network:JourneyLine[],overrides:Overrides,retrofits:string[]){
+ const known=new Set(retrofits);
+ const refs=new Map<string,{key:string;position:Point}[]>();
+ for(const line of network)for(const st of line.stations){
+  const name=stationKey(st.name);
+  const all=refs.get(name)||[];
+  all.push({key:line.key,position:st.position});refs.set(name,all);
+ }
+ const risks=new Map<string,TransferRisk>();
+ const register=(risk:TransferRisk)=>{
+  if(risk.meters>220&&!known.has(risk.name)&&(risks.get(risk.name)?.meters||0)<risk.meters)risks.set(risk.name,risk);
+ };
+ for(const record of history.records){
+  if(record.date>edition.date||!isOpen(record))continue;
+  const edit=overrides[record.id]?.station;
+  if(!edit)continue;
+  const name=stationKey(edit.name),line=lineKey(record),positions=refs.get(name)||[];
+  if(!positions.some(ref=>ref.key===line))continue;
+  for(const ref of positions.filter(ref=>ref.key!==line)){
+   const meters=Math.round(distance(edit.position,ref.position)+(surfaceDetour(name)||0));
+   register({name,recordId:record.id,line,connection:ref.key,meters,date:record.date});
+  }
+ }
+ for(const name of ['湖贝','红岭南']){
+  const refsHere=refs.get(name)||[];
+  const pairs=refsHere.flatMap((a,i)=>refsHere.slice(i+1).map(b=>({a,b,meters:Math.round(distance(a.position,b.position)+(surfaceDetour(name)||0))})));
+  const worst=pairs.sort((a,b)=>b.meters-a.meters)[0];
+  if(worst&&edition.date>='2025-12-28'){
+   const record=history.records.find(r=>r.date==='2025-12-28'&&r.stations.some(st=>st.name===name));
+   if(record&&!overrides[record.id]?.station)register({name,recordId:record.id,line:worst.a.key,connection:worst.b.key,meters:worst.meters,date:record.date});
+  }
+ }
+ return [...risks.values()].sort((a,b)=>b.meters-a.meters);
+}
+
+export interface Bottleneck {name:string;position:Point;arrival:number;initial:number;capacity:number;travel:number;key:boolean;risk?:TransferRisk}
+export interface PeakScenario {stations:Bottleneck[];goal:number;roundTrip:number;baseFleet:number;fleetCap:number}
+export function peakScenario(e: Episode, lines: JourneyLine[], spatial: SpatialContext, availableBonus=0, risks:TransferRisk[]=[]): PeakScenario {
+ const all=lines.flatMap(l=>l.stations.map(s=>({s,key:l.key})));
+ const hubs=peakHubs[e.date]||phaseRecord(e).stations.slice(0,3).map(st=>stationKey(st.name));
+ const featured=new Set(e.records.filter(isOpen).map(lineKey));
+ const operating=all.filter(ref=>featured.has(ref.key));
+ const candidates=hubs.map(name=>{
+  if(all.some(ref=>stationKey(ref.s.name)===name||(name==='深圳北'&&ref.s.name==='深圳北站')))return name;
+  const archived=e.records.flatMap(r=>r.stations).find(st=>stationKey(st.name)===name);
+  if(!archived||!operating.length)return name;
+  const nearest=operating.reduce((a,b)=>distance(a.s.position,archived.position)<distance(b.s.position,archived.position)?a:b);
+  return stationKey(nearest.s.name);
  });
- return {stations,goal:stations.length*1950,roundTrip:Math.max(1900,...e.focus.filter(r=>r.stations.length<70).map(r=>r.stations.slice(1).reduce((sum,st,i)=>sum+distance(st.position,r.stations[i].position)/13+30,0)*2))};
+ const names=[...new Set([...candidates,...risks.slice(0,4).map(r=>r.name)])];
+ const roundTrip=Math.max(2680,...(e.records.length?e.records:e.focus).filter(r=>r.stations.length>2&&r.stations.length<70).map(r=>r.stations.slice(1).reduce((sum,st,i)=>sum+distance(st.position,r.stations[i].position)/15+26,0)*2+180));
+ const baseFleet=e.date==='2004-12-28'?22:Math.max(19,Math.round(roundTrip/145));
+ const cycle=e.date==='2004-12-28'?3100:roundTrip;
+ const stations=names.flatMap((name,i)=>{
+  const refs=all.filter(v=>stationKey(v.s.name)===name||(name==='深圳北'&&v.s.name==='深圳北站'));
+  if(!refs.length)return [];
+  const {position}=refs[0].s,coverage=spatial.nearby(position).reduce((sum,b)=>sum+population(b),0);
+  const risk=risks.find(r=>r.name===name);
+  const pressure=risk?1.19+Math.min(.10,(risk.meters-220)/2800):1;
+  const capacity=795+i*20;
+  const arrival=capacity/(cycle/baseFleet)*(.995+Math.min(.09,coverage/2600000));
+  return [{name,position,arrival:arrival*pressure,initial:Math.max(950,1550-i*100)+(risk?460:0),capacity,
+   travel:88+Math.min(4,i)*26+(risk?Math.min(65,(risk.meters-180)/4):0),key:i<2,risk}];
+ });
+ return {stations,goal:stations.length*1820,roundTrip:cycle,baseFleet,fleetCap:baseFleet+availableBonus};
 }
 type Trip = {at:number; people:number; onTime:number};
-export interface PeakProgress {elapsed:number;queues:number[];delivered:number;onTime:number;pending:Trip[];departure:number;passed:boolean}
-export const initialPeak = (scenario:PeakScenario):PeakProgress => ({elapsed:0,queues:scenario.stations.map(s=>s.initial),delivered:0,onTime:0,pending:[],departure:0,passed:false});
+export interface PeakProgress {elapsed:number;queues:number[];delivered:number;onTime:number;pending:Trip[];departure:number;passed:boolean;failed:boolean}
+export const initialPeak = (scenario:PeakScenario):PeakProgress => ({elapsed:0,queues:scenario.stations.map(s=>s.initial),delivered:0,onTime:0,pending:[],departure:0,passed:false,failed:false});
+export function peakCosts(scenario: PeakScenario, headway: number, mode: Organization) {
+ const pattern=ORGANIZATIONS[mode],cycle=scenario.roundTrip*pattern.cycle;
+ const requiredTrains=Math.ceil(cycle/headway),availableFleet=scenario.fleetCap;
+ const actualHeadway=Math.max(headway,Math.ceil(cycle/availableFleet));
+ const trains=Math.ceil(cycle/actualHeadway);
+ return {requiredTrains,availableFleet,actualHeadway,trains,energy:Math.round(trains*95*pattern.energy)};
+}
 export function peakStep(p: PeakProgress, seconds: number, headway: number, mode: Organization, scenario: PeakScenario): PeakProgress {
- const pattern = ORGANIZATIONS[mode], elapsed = p.elapsed+seconds;
- const departure = p.departure+seconds/headway, departures = Math.floor(departure)-Math.floor(p.departure);
- const trips = [...p.pending];
- const queues = scenario.stations.map((s,i)=>{
-  const capacity = s.capacity * (mode==='express' && !s.key ? .68 : pattern.capacity);
-  const waiting = p.queues[i]+s.arrival*seconds;
-  const boarded = Math.min(waiting,departures*capacity);
-  if (boarded) {
-   const travel=s.travel/(mode==='express' && !s.key ? 1 : pattern.speed);
+ if(p.failed)return p;
+ const pattern=ORGANIZATIONS[mode], budget=p.passed?seconds:Math.min(seconds,PEAK_LIMIT-p.elapsed);
+ const {actualHeadway}=peakCosts(scenario,headway,mode);
+ const elapsed=p.elapsed+budget, departure=p.departure+budget/actualHeadway, departures=Math.floor(departure)-Math.floor(p.departure);
+ const trips=[...p.pending];
+ const queues=scenario.stations.map((s,i)=>{
+  const capacity=s.capacity*(mode==='express'&&!s.key?1.06:pattern.capacity);
+  const waiting=p.queues[i]+s.arrival*budget, boarded=Math.min(waiting,departures*capacity);
+  if(boarded){
+   const travel=s.travel/(mode==='express'&&!s.key?1:pattern.speed);
    const late=Math.min(boarded,Math.max(0,waiting-s.arrival*Math.max(0,540-travel)));
    trips.push({people:boarded,onTime:boarded-late,at:elapsed+travel});
   }
   return waiting-boarded;
  });
- const delivered = p.delivered + trips.reduce((sum,t)=>sum+(t.at<=elapsed?t.people:0),0);
+ const delivered=p.delivered+trips.reduce((sum,t)=>sum+(t.at<=elapsed?t.people:0),0);
  const onTime=p.onTime+trips.reduce((sum,t)=>sum+(t.at<=elapsed?t.onTime:0),0);
- return {elapsed,queues,delivered,onTime,departure,pending:trips.filter(t=>t.at>elapsed),passed:p.passed || (queues.every(q=>q<600) && onTime>=scenario.goal)};
-}
-export function peakCosts(scenario: PeakScenario, headway: number, mode: Organization) {
- const pattern = ORGANIZATIONS[mode], trains = Math.ceil(scenario.roundTrip*pattern.cycle/headway);
- return {trains,energy:Math.round(trains*95*pattern.energy)};
+ const passed=p.passed||(queues.every(q=>q<600)&&onTime>=scenario.goal);
+ return {elapsed,queues,delivered,onTime,departure,pending:trips.filter(t=>t.at>elapsed),passed,failed:!passed&&elapsed>=PEAK_LIMIT};
 }
 
 export function evolutionDecision(e:Episode){
