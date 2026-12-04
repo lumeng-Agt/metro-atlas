@@ -50,12 +50,12 @@ export function createStationStories(h:HistoryData,spatial:SpatialContext){
   const nearby=[...AREAS,...microPlaces()].filter(p=>p.kind!=='地标'&&distance(p.position,s.position)<=600).sort((a,b)=>distance(a.position,s.position)-distance(b.position,s.position));
   const roads=new Set<string>(),x=Math.floor(s.position[0]*200),y=Math.floor(s.position[1]*200);
   for(let a=x-1;a<=x+1;a++)for(let b=y-1;b<=y+1;b++)for(const r of roadGrid.get(a+':'+b)||[])if(pointSegment(s.position,r.a,r.b).distance<180)roads.add(r.name);
-  const roadNames=[...roads].slice(0,2),boxes=spatial.nearby(s.position),r=contexts.get(s.name)!;
+  const roadNames=[...roads].slice(0,2),boxes=spatial.nearby(s.position),r=contexts.get(s.name);
   const nearest=AREAS.reduce((a,b)=>distance(a.position,s.position)<distance(b.position,s.position)?a:b);
   const subject=nearby.slice(0,2).map(p=>p.name).join('、')||(distance(nearest.position,s.position)<1800?nearest.name+'一带':s.name+'周边街区');
   const street=roadNames.length?`沿${roadNames.join('与')}接入步行街区`:'把片区内的地面接驳汇到轨道入口';
   const density=boxes.length>120?`，图集中600米内${boxes.length}栋建筑形成密集生活与工作需求`:boxes.length>10?`，步行圈内${boxes.length}栋建筑与街区共享入口`:'，为外围街区保留集中接驳的落点';
-  const text=(stories[stationKey(s.name)] ? stories[stationKey(s.name)]+(stationKey(s.name)!==s.name?'（当年站名：'+s.name+'。）':'') : undefined)||`服务${subject}，${street}${density}；${lineKey(r)}把${s.name}接入${r.date.slice(0,4)}年的走廊。`;
-  const story={name:s.name,text,basis:stories[stationKey(s.name)]?'档案解读' as const:'空间解读' as const,nearby:nearby.map(p=>p.name),roads:roadNames,buildings:boxes.length,source:r.source};cache.set(s.name,story);return story;
+  const text=(stories[stationKey(s.name)] ? stories[stationKey(s.name)]+(stationKey(s.name)!==s.name?'（当年站名：'+s.name+'。）':'') : undefined)||`服务${subject}，${street}${density}${r?'；'+lineKey(r)+'把'+s.name+'接入'+r.date.slice(0,4)+'年的走廊。':'。'}`;
+  const story={name:s.name,text,basis:stories[stationKey(s.name)]?'档案解读' as const:'空间解读' as const,nearby:nearby.map(p=>p.name),roads:roadNames,buildings:boxes.length,source:r?.source||''};cache.set(s.name,story);return story;
  };
 }

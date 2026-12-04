@@ -1,6 +1,6 @@
 import {attachJourney} from './historyJourney/mapJourney';
 import type {SpatialContext} from './historyJourney/model';
-import {screenCells} from './labelCollision';
+import {screenCells,indexStationNames,hasNearbyStationName} from './labelCollision';
 import {markRender} from './rendering';
 import {attachSmartPreview,type HoverHint} from './mapSmartPreview';
 import {magneticStation,recommendedDepotSites} from './intuitive';
@@ -17,7 +17,7 @@ import {isShortClick} from './interactions';
 import maplibregl,{type Map as MLMap,type GeoJSONSource,type MapMouseEvent} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type {Feature,FeatureCollection,Geometry} from 'geojson';
-import type {HistoryData,Point,Blueprint,Line,HistoryRecord} from './types';
+import type {HistoryData,HistoryStation,Point,Blueprint,Line,HistoryRecord} from './types';
 import {useStore} from './store';
 import {allBuildingBoxes,setRoadCorridors,setStationWaters,stationPolygon,curve,evaluateSegment,offset,midpoint,visibleHistory,dateForYear,TRACKS,defaultExits,distance,totals} from './engine';
 const collection=(features:Feature[]):FeatureCollection=>({type:'FeatureCollection',features});
@@ -40,25 +40,32 @@ function MapView({history,journeySpatial}:{history:HistoryData;journeySpatial?:S
   const cache=new Map<string,FeatureCollection>(),pendingTiles=new Map<string,Promise<FeatureCollection>>();let cachedFeatures=0;
   const m=new maplibregl.Map({container:container.current!,style:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':palette.dark.sea}}]},center:[114.087,22.542],zoom:12.6,pitch:48,bearing:-18,maxPitch:60,maxTileCacheSize:48,maxTileCacheZoomLevels:2,minZoom:9,maxZoom:18,attributionControl:false,clickTolerance:5,canvasContextAttributes:{antialias:true,preserveDrawingBuffer:Boolean(navigator.webdriver||window.location.search.includes('capture'))}});
   map.current=m;window.__SZ_MAP=m;m.doubleClickZoom.disable();const cleanupCamera=attachCamera(m);
-  const widths=new Map<string,number>();let labelFrame=0,buildingTimer:ReturnType<typeof setTimeout>;
+  const widths=new Map<string,number>();let journeyNames:HistoryStation[]=[];let labelFrame=0,buildingTimer:ReturnType<typeof setTimeout>;
   const drawLabels=()=>{if(!labelFrame)labelFrame=requestAnimationFrame(()=>{labelFrame=0;paintLabels();});};
   const paintLabels=()=>{
    if(window.__SZ_PERF)window.__SZ_LABELS=[];
    const c=canvas.current;if(!c)return;const ratio=window.devicePixelRatio||1,w=container.current!.clientWidth,h=container.current!.clientHeight;if(c.width!==w*ratio||c.height!==h*ratio){c.width=w*ratio;c.height=h*ratio;}const ctx=c.getContext('2d')!;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+   const shownStations:{name:string;position:Point}[]=[];
    const s=useStore.getState(),p=palette[s.theme],zoom=m.getZoom(),buckets=new Map<string,{x:number;y:number;w:number;h:number}[]>(),bounds=m.getBounds();
    const cells=(x:number,y:number,bw:number,bh:number)=>screenCells(x,y,bw,bh,w,h);
-   const label=(point:Point,text:string,size:number,color:string,bg=false,dy=0,weight=400,collide=false,alpha=1)=>{if(point[0]<bounds.getWest()||point[0]>bounds.getEast()||point[1]<bounds.getSouth()||point[1]>bounds.getNorth())return;if(s.theme==='light'&&/^#[0-9a-f]{6}$/i.test(color))color='#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*.59).toString(16).padStart(2,'0')).join('');const q=m.project(point);q.y+=dy;if(q.x<20||q.x>w-20||q.y<90||q.y>h-65)return;ctx.font=`${weight} ${size}px "Metro Sans", sans-serif`;const key=ctx.font+'|'+text;let tw=widths.get(key);if(tw===undefined){tw=ctx.measureText(text).width+14;widths.set(key,tw);}const th=size+12,keys=cells(q.x,q.y,tw,th);if(collide&&keys.some(k=>(buckets.get(k)||[]).some(b=>Math.abs(b.x-q.x)<(b.w+tw!)/2&&Math.abs(b.y-q.y)<(b.h+th)/2)))return;if(collide){const box={x:q.x,y:q.y,w:tw,h:th};for(const k of keys){const list=buckets.get(k)||[];list.push(box);buckets.set(k,list);}}ctx.globalAlpha=alpha;ctx.textAlign='center';ctx.textBaseline='middle';if(bg){ctx.fillStyle=s.theme==='dark'?'#0e2129ee':'#fffffff0';ctx.strokeStyle=color+'55';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(q.x-tw/2,q.y-th/2,tw,th,5);ctx.fill();ctx.stroke();}ctx.lineWidth=3;ctx.strokeStyle=s.theme==='dark'?'#142932bb':'#edf0ebcc';if(!bg)ctx.strokeText(text,q.x,q.y);ctx.fillStyle=color;ctx.fillText(text,q.x,q.y);window.__SZ_LABELS?.push({text,x:q.x,y:q.y});ctx.globalAlpha=1;};
+   const label=(point:Point,text:string,size:number,color:string,bg=false,dy=0,weight=400,collide=false,alpha=1,station=false)=>{if(point[0]<bounds.getWest()||point[0]>bounds.getEast()||point[1]<bounds.getSouth()||point[1]>bounds.getNorth())return;if(s.theme==='light'&&/^#[0-9a-f]{6}$/i.test(color))color='#'+[1,3,5].map(i=>Math.round(parseInt(color.slice(i,i+2),16)*.59).toString(16).padStart(2,'0')).join('');const q=m.project(point);q.y+=dy;if(q.x<20||q.x>w-20||q.y<90||q.y>h-65)return;ctx.font=`${weight} ${size}px "Metro Sans", sans-serif`;const key=ctx.font+'|'+text;let tw=widths.get(key);if(tw===undefined){tw=ctx.measureText(text).width+14;widths.set(key,tw);}const th=size+12,keys=cells(q.x,q.y,tw,th);if(collide&&keys.some(k=>(buckets.get(k)||[]).some(b=>Math.abs(b.x-q.x)<(b.w+tw!)/2&&Math.abs(b.y-q.y)<(b.h+th)/2)))return;if(collide){const box={x:q.x,y:q.y,w:tw,h:th};for(const k of keys){const list=buckets.get(k)||[];list.push(box);buckets.set(k,list);}}ctx.globalAlpha=alpha;ctx.textAlign='center';ctx.textBaseline='middle';if(bg){ctx.fillStyle=s.theme==='dark'?'#0e2129ee':'#fffffff0';ctx.strokeStyle=color+'55';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(q.x-tw/2,q.y-th/2,tw,th,5);ctx.fill();ctx.stroke();}ctx.lineWidth=3;ctx.strokeStyle=s.theme==='dark'?'#142932bb':'#edf0ebcc';if(!bg)ctx.strokeText(text,q.x,q.y);ctx.fillStyle=color;ctx.fillText(text,q.x,q.y);if(station)shownStations.push({name:text,position:point});window.__SZ_LABELS?.push({text,x:q.x,y:q.y,station});ctx.globalAlpha=1;};
    const hr=journeySpatial?[]:visibleHistory(historyRef.current.records,dateForYear(s.year));
-   if(s.ghost&&zoom>11.7){const seen=new Set<string>();for(const r of hr.filter(r=>r.status==='operated').reverse())for(const st of r.stations){if(seen.has(st.name))continue;seen.add(st.name);label(st.position,st.name,11,p.text,false,-13,400,true);}}
-   const bp=journeySpatial?{version:1,lines:[],passages:[],depots:[]} as Blueprint:preview||s.blueprint;const g=useCampaign.getState();if(!journeySpatial&&g.planning&&g.game)for(const l of g.game.network.lines)for(const st of l.stations)label(st.position,st.name,11,l.color,true,-20,500,true);
-   for(const l of bp.lines){for(const st of l.stations){label(st.position,st.name,12,l.color,true,-22,600,true);if(s.xray&&zoom>14.3){st.exits.forEach((p,i)=>label(p,'ABCD'[i]+' 出口',10,'#a9e6f4',true));if(st.trackwork!=='none')label(st.position,TRACKS[st.trackwork],10,'#edc978',true,23);}}
+   if(s.ghost&&zoom>11.7){const seen=new Set<string>();for(const r of hr.filter(r=>r.status==='operated').reverse())for(const st of r.stations){if(seen.has(st.name))continue;seen.add(st.name);label(st.position,st.name,11,p.text,false,-13,400,true,1,true);}}
+   const bp=journeySpatial?{version:1,lines:[],passages:[],depots:[]} as Blueprint:preview||s.blueprint;const g=useCampaign.getState();if(!journeySpatial&&g.planning&&g.game)for(const l of g.game.network.lines)for(const st of l.stations)label(st.position,st.name,11,l.color,true,-20,500,true,1,true);
+   for(const l of bp.lines){for(const st of l.stations){label(st.position,st.name,12,l.color,true,-22,600,true,1,true);if(s.xray&&zoom>14.3){st.exits.forEach((p,i)=>label(p,'ABCD'[i]+' 出口',10,'#a9e6f4',true));if(st.trackwork!=='none')label(st.position,TRACKS[st.trackwork],10,'#edc978',true,23);}}
     if(!(useOperations.getState().enabled&&!s.xray&&s.tool==='select'))for(const sg of l.segments){const v=curve(l,sg),p=v.points[32];if(s.xray)label(p,`R ${v.radius>99999?'∞':Math.round(v.radius)+'m'}  ·  ${v.speed} km/h`,11,l.color,true,16,500,true);}}
    // Reserve the rail corridor before lower-priority basemap labels.
    for(const l of [...bp.lines,...(!journeySpatial&&g.planning?g.game?.network.lines||[]:[])])for(const seg of l.segments){const pts=curve(l,seg).points;let prior:{x:number;y:number}|null=null;for(let i=0;i<pts.length;i+=4){const q=m.project(pts[i]);if(prior){const box={x:(q.x+prior.x)/2,y:(q.y+prior.y)/2,w:Math.abs(q.x-prior.x)+10,h:Math.abs(q.y-prior.y)+10};if(box.x+box.w/2>=0&&box.x-box.w/2<=w&&box.y+box.h/2>=0&&box.y-box.h/2<=h)for(const k of cells(box.x,box.y,box.w,box.h)){const list=buckets.get(k)||[];list.push(box);buckets.set(k,list);}}prior=q;}}
-   if(zoom>=9.5&&zoom<13.8)for(const place of [...DISTRICTS,...LANDSCAPES])label(place.position,place.name,place.kind==='行政区'?19:14,p.text,false,0,500,true,Math.min(1,(13.8-zoom)/.8)*.7);
-   if(zoom>=11&&zoom<16.5)for(const place of AREAS)label(place.position,place.name,13,p.text,false,0,500,true,Math.min(1,(zoom-10.7)/.6,(16.5-zoom)/.5)*.88);
+   for(const st of journeyNames){
+    const q=m.project(st.position);
+    if(q.x>=15&&q.x<=w-15&&q.y>=82&&q.y<=h-120)shownStations.push(st);
+   }
+   const stationNames=indexStationNames(shownStations);
+   const clearPlace=(place:{position:Point;name:string})=>!hasNearbyStationName(stationNames,place.name,place.position);
+   if(zoom>=9.5&&zoom<13.8)for(const place of [...DISTRICTS,...LANDSCAPES])if(clearPlace(place))label(place.position,place.name,place.kind==='行政区'?19:14,p.text,false,0,500,true,Math.min(1,(13.8-zoom)/.8)*.7);
+   if(zoom>=11&&zoom<16.5)for(const place of AREAS)if(clearPlace(place))label(place.position,place.name,13,p.text,false,0,500,true,Math.min(1,(zoom-10.7)/.6,(16.5-zoom)/.5)*.88);
    if(zoom>12.2)for(const r of roadLabels)label(r.position,r.name,10,p.text,false,0,400,true,.68);
-   if(zoom>=12.6)for(const place of microPlaces())label(place.position,place.name,11,p.text,false,0,400,true,.58);
+   if(zoom>=12.6)for(const place of microPlaces())if(clearPlace(place))label(place.position,place.name,11,p.text,false,0,400,true,.58);
    if(s.tool==='depot')for(const poly of recommendedDepotSites())label(midpoint(poly[0],poly[2]),'推荐空地 · 可扩容车辆基地',12,'#f3cc7a',true,-45,600,true);
    if(s.xray&&s.tool==='select'){const selected=bp.lines.flatMap(l=>l.stations).find(st=>st.id===s.selection?.id);if(selected&&zoom>14){const rotation=offset(selected.position,Math.cos(selected.angle*Math.PI/180)*(selected.platform/2+45),Math.sin(selected.angle*Math.PI/180)*(selected.platform/2+45));label(rotation,'↻',17,'#eac77a',true,-18);}}
    if(s.xray||zoom>=15)for(const d of bp.depots){label(d.polygon[0],d.name,12,'#ddc18a',true);}
@@ -147,7 +154,7 @@ function MapView({history,journeySpatial}:{history:HistoryData;journeySpatial?:S
     m.addLayer({id:'exits',type:'circle',source:'blueprint',filter:['==','kind','exit'],minzoom:13,paint:{'circle-color':['get','color'],'circle-radius':3,'circle-stroke-color':'#192e39','circle-stroke-width':1}});
     m.addLayer({id:'controls',type:'circle',source:'controls',paint:{'circle-color':['get','color'],'circle-radius':7,'circle-stroke-width':3,'circle-stroke-color':'#12303c'}});
     m.addLayer({id:'depot-sites-fill',type:'fill',source:'depot-sites',paint:{'fill-color':'#f3cc7a','fill-opacity':.22}});m.addLayer({id:'depot-sites-ring',type:'line',source:'depot-sites',paint:{'line-color':'#f3cc7a','line-width':3,'line-dasharray':[3,2]}});m.addLayer({id:'depot-sites-circle',type:'circle',source:'depot-sites',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':37,'circle-color':'#f3cc7a','circle-opacity':.08,'circle-stroke-color':'#ffe1a1','circle-stroke-width':2}});m.addLayer({id:'magnetic-ring',type:'circle',source:'magnetic',paint:{'circle-radius':23,'circle-color':'#72efd0','circle-opacity':.18,'circle-stroke-color':'#98ffe1','circle-stroke-width':3}});
-    render();if(journeySpatial){cleanupJourney=attachJourney(m,historyRef.current,journeySpatial);}else{cleanupOperations=attachOperations(m);cleanupLiving=attachLivingCity(m,roads);cleanupSmart=attachSmartPreview(m,setHover,positionHint);}await loadBuildings();if(canceled)return;setReady(true);window.__SZ_READY=true;drawLabels();
+    render();if(journeySpatial){cleanupJourney=attachJourney(m,historyRef.current,journeySpatial,names=>{journeyNames=names;drawLabels();});}else{cleanupOperations=attachOperations(m);cleanupLiving=attachLivingCity(m,roads);cleanupSmart=attachSmartPreview(m,setHover,positionHint);}await loadBuildings();if(canceled)return;setReady(true);window.__SZ_READY=true;drawLabels();
    }catch(err){useStore.getState().set({notice:'本地地图加载失败：'+String(err)});}
   });
   m.on('pitch',()=>window.dispatchEvent(new CustomEvent('sz-pitch',{detail:m.getPitch()})));m.on('move',drawLabels);m.on('resize',drawLabels);m.on('moveend',()=>{clearTimeout(buildingTimer);buildingTimer=setTimeout(()=>void loadBuildings(),120);drawLabels();});

@@ -17,7 +17,41 @@ const packagedDist=path.join(app,'dist');assert.ok(path.resolve(packagedDist).st
 fs.cpSync(path.join(root,'dist'),path.join(app,'dist'),{recursive:true});fs.cpSync(path.join(root,'electron'),path.join(app,'electron'),{recursive:true});
 fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'shenzhen-subway-builder',version:JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,main:'electron/main.cjs'}));
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(d=>d.isDirectory()?files(path.join(dir,d.name)):[path.join(dir,d.name)]);}
-const all=files(target);assert.ok(!all.some(p=>/ff(mpeg|probe)\.exe$/i.test(p)));
-const report={target,executable:finalExe,runtimeExecutable:runtimeExe,version:JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,nativeLauncher:true,files:all.length,totalMB:Math.round(all.reduce((s,p)=>s+fs.statSync(p).size,0)/1024/1024),offline:true,excluded:['ffmpeg.exe','ffprobe.exe']};fs.writeFileSync(path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
-
-fs.writeFileSync(path.join(root,'release-pack','开始游戏.cmd'),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*\r\n');
+const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
+const pack=path.dirname(target);
+const launcherName='开始游戏.cmd', readmeName='开始之前.txt';
+fs.writeFileSync(path.join(pack,launcherName),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*\r\n');
+fs.writeFileSync(path.join(pack,readmeName),[
+ '跟着深圳一起决定 · v'+version,'',
+ '完整解压后双击「开始游戏.cmd」，也可直接打开 ShenzhenSubwayBuilder 文件夹内的同名 exe。',
+ '保留整个运行时目录。游戏无需安装、Node、服务器或网络。','',
+ '跟着深圳建地铁 · 盲测走廊、街区拖站、首班车巡礼和早高峰疏导。',
+ '平行深圳 · 原有自由规划沙盒，兼容蓝图与战役存档。','',
+].join('\r\n'));
+const archive=path.join(pack,'ShenzhenSubwayBuilder-v'+version+'-win-x64.zip');
+const filesToShip=fs.readdirSync(target,{withFileTypes:true})
+ .filter(entry=>!['.runtime','saves'].includes(entry.name))
+ .flatMap(entry=>entry.isDirectory()?files(path.join(target,entry.name)):[path.join(target,entry.name)]);
+const all=filesToShip.concat(path.join(pack,launcherName),path.join(pack,readmeName));
+const manifest=path.join(root,'.cache','portable-files.json');
+fs.mkdirSync(path.dirname(manifest),{recursive:true});
+fs.rmSync(archive+'.tmp',{force:true});
+fs.writeFileSync(manifest,JSON.stringify(all.map(p=>path.relative(pack,p).replaceAll('\\','/'))));
+const zip=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',`
+ $ErrorActionPreference='Stop'
+ Add-Type -AssemblyName System.IO.Compression
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ $archive=[IO.Compression.ZipFile]::Open($env:SZ_PORTABLE_TEMP,[IO.Compression.ZipArchiveMode]::Create,[Text.Encoding]::UTF8)
+ try {
+  foreach ($entry in (Get-Content -LiteralPath $env:SZ_PORTABLE_MANIFEST -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+   $file=Join-Path $env:SZ_PORTABLE_ROOT $entry
+   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$file,$entry,[IO.Compression.CompressionLevel]::Optimal)
+  }
+ } finally {$archive.Dispose()}
+`],{encoding:'utf8',env:{...process.env,SZ_PORTABLE_TEMP:archive+'.tmp',SZ_PORTABLE_ROOT:pack,SZ_PORTABLE_MANIFEST:manifest}});
+assert.equal(zip.status,0,'Portable ZIP creation failed: '+(zip.stderr||zip.error));
+fs.renameSync(archive+'.tmp',archive);
+assert.ok(!all.some(p=>/ff(mpeg|probe)\.exe$/i.test(p)));
+const report={target,executable:finalExe,runtimeExecutable:runtimeExe,archive,archiveBytes:fs.statSync(archive).size,version,nativeLauncher:true,files:all.length,totalMB:Math.round(all.reduce((s,p)=>s+fs.statSync(p).size,0)/1024/1024),offline:true,excluded:['ffmpeg.exe','ffprobe.exe']};
+fs.writeFileSync(path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));
+console.log(JSON.stringify(report,null,2));

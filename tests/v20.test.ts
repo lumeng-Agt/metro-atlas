@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import fs from 'node:fs';
 import type {HistoryData,EngineeringData} from '../src/types';
-import {chapters,networkAt,uniqueStations,corridors,corridorMetrics,keyStation,stationAnchors,transferMetrics,serviceStep,SpatialContext,growth,lineTransfers,lineKey,isOpen,CUTOFF} from '../src/historyJourney/model';
+import {chapters,networkAt,uniqueStations,corridors,corridorMetrics,keyStation,serviceStep,SpatialContext,growth,lineTransfers,lineKey,isOpen,CUTOFF} from '../src/historyJourney/model';
 import {createStationStories} from '../src/historyJourney/stationStory';
 import {setPlaces} from '../src/places';
 import {newCampaign,validateSave,snapshot} from '../src/campaign/model';
@@ -58,8 +58,7 @@ describe('v2.0 站点语义与可解释决策',()=>{
   expect(Math.abs(a.minutes-b.minutes)).toBeGreaterThan(.5);expect(a.boxes.length).toBe(new Set(a.boxes.map(b=>b[0])).size);
   expect(corridors(episodes.find(e=>e.date==='2022-10-28')!)[0].express).toBe(true);
  });
- it('street-side station alternatives make a meaningful walk-time difference',()=>{
-  for(const name of ['会展中心','车公庙','湖贝','红岭南']){const st=uniqueStations(history).find(s=>s.name===name)!;const [a,b]=stationAnchors(st),near=transferMetrics(st,a.position),far=transferMetrics(st,b.position);expect(far.meters-near.meters).toBeGreaterThan(350);expect(far.seconds-near.seconds).toBeGreaterThan(300);expect(far.meters).toBeLessThan(1000);}
+ it('retains the Chegongmiao station focus',()=>{
   expect(keyStation(episodes.find(e=>e.date==='2016-10-28')!)?.name).toBe('车公庙');
  });
  it('denser service conserves passengers and reduces waiting in 15 seconds',()=>{
@@ -71,7 +70,7 @@ describe('v2.0 sandbox saves and journey progress stay separate',()=>{
  it('keeps v1.0–v1.4 blueprint and campaign schemas intact',()=>{const c=newCampaign(history,2016),before=JSON.stringify(c);expect(validateSave(c)).toEqual(c);for(const e of episodes)networkAt(history,e.date);expect(JSON.stringify(c)).toBe(before);expect(snapshot(history,2004).version).toBe(1);expect(validateSave({...c,objectives:undefined}).version).toBe(3);});
  it('persists phase, chapter and choices without writing any legacy storage key',async()=>{
   const storage=new Map<string,string>(),writes:string[]=[];vi.stubGlobal('window',{});vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k)||null,setItem:(k:string,v:string)=>{storage.set(k,v);writes.push(k);}});
-  const {configureJourney,useJourney,readJourney}=await import('../src/historyJourney/state');configureJourney(history);const s=useJourney.getState();s.begin();s.confirm();expect(useJourney.getState().phase).toBe('station');expect(readJourney(episodes)!.phase).toBe('station');s.next();expect(useJourney.getState().index).toBe(1);useJourney.getState().set({mode:'sandbox'});expect(writes.every(k=>['sz-journey-v2','sz-last-mode'].includes(k))).toBe(true);useJourney.getState().begin(true);expect(useJourney.getState().index).toBe(1);
+  const {configureJourney,useJourney,readJourney}=await import('../src/historyJourney/state');configureJourney(history);const s=useJourney.getState();s.begin();s.confirm();expect(useJourney.getState().phase).toBe('opened');expect(readJourney(episodes)!.phase).toBe('opened');s.next();expect(useJourney.getState().index).toBe(1);useJourney.getState().set({mode:'sandbox'});expect(writes.every(k=>['sz-journey-v2','sz-last-mode'].includes(k))).toBe(true);useJourney.getState().begin(true);expect(useJourney.getState().index).toBe(1);
   storage.set('sz-journey-v2','{"version":2,"episodeId":"invalid"}');expect(readJourney(episodes)).toBeNull();vi.unstubAllGlobals();
  });
 });

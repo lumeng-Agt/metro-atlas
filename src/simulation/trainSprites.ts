@@ -15,9 +15,9 @@ export function samplePath(path:ScreenPath,d:number){
  const {points,lengths,length}=path;d=Math.max(0,Math.min(length,d));let low=0,high=lengths.length-1;while(low<high){const mid=(low+high)>>1;if(lengths[mid]<d)low=mid+1;else high=mid;}
  const i=Math.max(1,low),a=points[i-1],b=points[i]||a,t=(d-lengths[i-1])/Math.max(.001,(lengths[i]||0)-lengths[i-1]);return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(b.y-a.y,b.x-a.x)};
 }
-export function paintTrain(ctx:CanvasRenderingContext2D,path:ScreenPath,d:number,direction:number,color:string,zoom:number){
+export function paintTrain(ctx:CanvasRenderingContext2D,path:ScreenPath,d:number,direction:number,color:string,zoom:number,forceCars=false){
  const scale=Math.min(1.05,Math.max(.18,Math.pow(2,zoom-15.2))),step=29*scale;
- if(zoom<12.8){const a=samplePath(path,d),b=samplePath(path,d-direction*Math.max(7,step*3));ctx.strokeStyle=color;ctx.lineWidth=3.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();return 0;}
+ if(zoom<12.8&&!forceCars){const a=samplePath(path,d),b=samplePath(path,d-direction*Math.max(7,step*3));ctx.strokeStyle=color;ctx.lineWidth=3.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();return 0;}
  ctx.strokeStyle='#52655a';ctx.lineWidth=2*scale;ctx.beginPath();for(let car=0;car<4;car++){const p=samplePath(path,d-direction*step*car);if(car)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}ctx.stroke();
  for(let car=3;car>=0;car--){const p=samplePath(path,d-direction*step*car);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle+(direction<0?Math.PI:0));ctx.drawImage(carriage(color,car===0),-18*scale,-6.925*scale,36*scale,13.85*scale);ctx.restore();}
  return 4;

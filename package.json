@@ -1,6 +1,6 @@
 {
   "name": "shenzhen-subway-builder",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -21,7 +21,8 @@
     "verify:v14": "node tools/verify-v14.mjs",
     "verify:package:v14": "node tools/verify-package-v14.mjs",
     "verify:v20": "node tools/verify-v20.mjs",
-    "verify:package:v20": "node tools/verify-package-v20.mjs"
+    "verify:package:v20": "node tools/verify-package-v20.mjs",
+    "verify:v21": "node tools/verify-v21.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

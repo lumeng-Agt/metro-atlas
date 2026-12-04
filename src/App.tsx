@@ -12,9 +12,9 @@ import {SpatialContext} from './historyJourney/model';
 export default function App(){
  const theme=useStore(s=>s.theme),mode=useJourney(s=>s.mode),[data,setData]=useState<{history:HistoryData;engineering:EngineeringData;spatial:SpatialContext}|null>(null),[error,setError]=useState('');
  useEffect(()=>{let disposed=false;Promise.all([fetch('./data/history.json').then(r=>r.json()),fetch('./data/engineering.json').then(r=>r.json()),document.fonts.load('12px "Metro Sans"')]).then(([history,engineering])=>{
-  if(disposed)return;setEngineering(engineering);setStationNames(history.records.flatMap((r:HistoryData['records'][number])=>r.stations));configureJourney(history);
+  if(disposed)return;setEngineering(engineering);const spatial=new SpatialContext(engineering);configureJourney(history,spatial);setStationNames(history.records.flatMap((r:HistoryData['records'][number])=>r.stations));
   useStore.getState().set({theme:localStorage.getItem('sz-atlas-theme')==='dark'?'dark':'light'});
-  setData({history,engineering,spatial:new SpatialContext(engineering)});
+  setData({history,engineering,spatial});
   if(location.search.includes('resume')){if(localStorage.getItem('sz-last-mode')==='history')useJourney.getState().begin(true);else if(localStorage.getItem('sz-last-mode')==='sandbox')useJourney.getState().set({mode:'sandbox'});}
  }).catch(e=>setError(String(e)));return()=>{disposed=true;};},[]);
  useEffect(()=>{const fn=()=>{useCampaign.getState().set({menu:true});useJourney.getState().set({mode:'menu',drawer:'none'});};window.addEventListener('sz-root-menu',fn);return()=>window.removeEventListener('sz-root-menu',fn);},[]);
