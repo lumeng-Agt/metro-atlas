@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-const root=path.resolve('.'),target=path.join(root,'release-pack/ShenzhenSubwayBuilder');
+const root=path.resolve('.');
+const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
+const separate=process.argv.includes('--separate');
+const pack=separate?path.join(root,'release-pack','v'+version):path.join(root,'release-pack');
+const target=path.join(pack,'ShenzhenSubwayBuilder');
 assert.ok(target.startsWith(root+path.sep));
 assert.ok(fs.existsSync(path.join(root,'dist/index.html')),'Run npm run build first');
 fs.mkdirSync(target,{recursive:true});
@@ -17,8 +21,6 @@ const packagedDist=path.join(app,'dist');assert.ok(path.resolve(packagedDist).st
 fs.cpSync(path.join(root,'dist'),path.join(app,'dist'),{recursive:true});fs.cpSync(path.join(root,'electron'),path.join(app,'electron'),{recursive:true});
 fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'shenzhen-subway-builder',version:JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,main:'electron/main.cjs'}));
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(d=>d.isDirectory()?files(path.join(dir,d.name)):[path.join(dir,d.name)]);}
-const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
-const pack=path.dirname(target);
 const launcherName='开始游戏.cmd', readmeName='开始之前.txt';
 fs.writeFileSync(path.join(pack,launcherName),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*\r\n');
 fs.writeFileSync(path.join(pack,readmeName),[
@@ -54,5 +56,5 @@ assert.equal(zip.status,0,'Portable ZIP creation failed: '+(zip.stderr||zip.erro
 fs.renameSync(archive+'.tmp',archive);
 assert.ok(!all.some(p=>/ff(mpeg|probe)\.exe$/i.test(p)));
 const report={target,executable:finalExe,runtimeExecutable:runtimeExe,archive,archiveBytes:fs.statSync(archive).size,version,nativeLauncher:true,files:all.length,totalMB:Math.round(all.reduce((s,p)=>s+fs.statSync(p).size,0)/1024/1024),offline:true,excluded:['ffmpeg.exe','ffprobe.exe']};
-fs.writeFileSync(path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));
+fs.writeFileSync(separate?path.join(pack,'package-report.json'):path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));

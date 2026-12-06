@@ -1,10 +1,12 @@
-# 造一座地铁：深圳 · v3.0.0
+# 造一座地铁：深圳 · v3.0.1
 
 在一座持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年开始，可切入 2004、2011、2016、2022、2026 断面。无限资金沙盒使用同一地图和仿真系统。
 
 ## 启动
 
-完整解压 `ShenzhenSubwayBuilder-v3.0.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接运行子目录内的 `ShenzhenSubwayBuilder.exe`。
+[下载 Windows x64 免安装版](https://github.com/lumeng-Agt/metro-atlas/releases/tag/v3.0.1)。v3.0.1 修复退出进阶精修后丢失「建成通车」的问题。
+
+完整解压 `ShenzhenSubwayBuilder-v3.0.1-win-x64.zip`。双击「开始游戏.cmd」，也可直接运行子目录内的 `ShenzhenSubwayBuilder.exe`。
 
 按 **B** 修地铁，短按左键落站，短按右键撤回，持续拖动可平移或旋转视角。点击地图上的运营线路和车站调车，从右上角收纳查阅历史档案、阶段白皮书与存档中心。
 

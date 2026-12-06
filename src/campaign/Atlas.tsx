@@ -13,7 +13,7 @@ import {createStationStories} from '../historyJourney/stationStory';
 import {connectionProgress,currentMandate,MANDATES,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
 import {useReference} from './reference';
 import {ERAS,quote,recordLine,snapshot} from './model';
-import {loadSlot,saveSlot,showNetwork,useCampaign} from './state';
+import {loadSlot,resumeConstruction,saveSlot,showNetwork,useCampaign} from './state';
 import {AtlasDispatch} from './AtlasDispatch';
 import {journeyEstimate,lineStats} from './atlasStats';
 
@@ -69,10 +69,19 @@ function LiveMetrics({open}:{open:()=>void}){
 }
 function BuildRibbon({openLine}:{openLine:()=>void}){
  const s=useStore(useShallow(s=>({tool:s.tool,active:s.activeLine,bp:s.blueprint,method:s.buildMethod,color:s.color,formation:s.formation})));
- const {cash,infinite,opening}=useCampaign(useShallow(g=>({cash:g.game?.cash||0,infinite:g.game?.infinite,opening:g.opening})));
+ const {cash,infinite,opening,pendingDraft}=useCampaign(useShallow(g=>({
+  cash:g.game?.cash||0,infinite:g.game?.infinite,opening:g.opening,
+  pendingDraft:g.game?.drafts[g.game.active].lines.some(line=>line.stations.length>0),
+ })));
  const cost=useMemo(()=>s.tool==='build'?quote(s.bp):null,[s.bp,s.tool]);
  if(opening)return <div className="atlas-toolbar atlas-ribbon" data-atlas-chrome role="status"><i className="atlas-opening-dot"/>轨道点亮中 · 基础列车即将发车</div>;
- if(!cost)return null;
+ if(!cost){
+  if(!pendingDraft||s.tool!=='select')return null;
+  return <section className="atlas-toolbar atlas-ribbon" data-atlas-chrome aria-label="建线操作条">
+   <span>建线草稿已保留</span>
+   <button className="atlas-primary" onClick={()=>resumeConstruction()}>返回修轨</button>
+  </section>;
+ }
  const line=s.bp.lines.find(l=>l.id===s.active),n=line?.stations.length||0,ready=n>=2,gap=infinite?0:Math.max(0,cost.total-cash);
  return <section className="atlas-toolbar atlas-ribbon" data-atlas-chrome aria-label="建线操作条">
    <input type="color" aria-label="线路颜色" disabled={!!line?.extension} value={line?.color||s.color} onChange={e=>{
@@ -117,7 +126,10 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    if(g.opening)return;
    const st=useStore.getState(),r=example||order&&(chosen||refs[0]);
    navigate(null);
-   if(order||r){if(st.tool==='build'&&st.blueprint.lines.some(l=>l.stations.length))return;if(example)setChosen(example);setReference(true);}
+   const live=useCampaign.getState();
+   const draft=live.game?.drafts[live.game.active];
+   if(draft?.lines.some(line=>line.stations.length>0)&&resumeConstruction())return;
+   if(order||r){if(example)setChosen(example);setReference(true);}
    if(st.tool==='build'&&st.activeLine){
      if(!order&&!r)return;
      st.cancelBuild();
@@ -125,6 +137,12 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    st.set({formation:order?.formation||(r?recordLine(r).formation:'6A'),buildMethod:order?.method||'auto',color:r?.color||'#327d68',preferNewLine:!!r});
    st.newLine();
    if(r){const current=useStore.getState();current.edit(bp=>{const l=bp.lines.find(l=>l.id===current.activeLine);if(l)l.name=lineKey(r);});}
+ };
+ const toggleXRay=()=>{
+   const current=useStore.getState();
+   if(current.xray&&resumeConstruction())return;
+   current.set({xray:!current.xray,tool:'select',selection:null,passageStart:null});
+   useOperations.getState().set({layer:'none',followMode:false});
  };
  const focus=(records=refs)=>{
    const pts=records.flatMap(r=>r.stations.map(st=>st.position));
@@ -146,13 +164,21 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    const start=()=>{const game=useCampaign.getState();if(game.game&&!game.planning)game.switchBranch('A');};
    const key=(e:KeyboardEvent)=>{
      if(editing(e.target)||g.menu)return;
-     if(e.key==='Escape'){if(drawer)navigate(null);else if(useStore.getState().tool==='build'){useStore.getState().cancelBuild();showNetwork();}else{useStore.getState().set({selection:null,xray:false});useReference.setState({pinned:null});useOperations.getState().set({layer:'none',followMode:false});}}
+     if(e.key==='Escape'){
+       if(drawer){navigate(null);return;}
+       const st=useStore.getState();
+       if((st.xray||st.tool==='depot'||st.tool==='depot-connect')&&resumeConstruction())return;
+       st.set({tool:'select',selection:null,xray:false,passageStart:null,depotDraft:[]});
+       useReference.setState({pinned:null});
+       useOperations.getState().set({layer:'none',followMode:false});
+       return;
+     }
      if(drawer||e.repeat)return;
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?useStore.getState().redo():useStore.getState().undo();return;}
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();useStore.getState().redo();return;}
      if(e.ctrlKey||e.metaKey||e.altKey)return;
      if(e.key.toLowerCase()==='b'){e.preventDefault();build();}
-     if(e.key.toLowerCase()==='x')useStore.getState().set({xray:!useStore.getState().xray});
+     if(e.key.toLowerCase()==='x')toggleXRay();
      if(e.key==='Enter'&&!(e.target instanceof HTMLButtonElement)){if(useStore.getState().tool==='depot')useStore.getState().finishDepot();else openLine();}
    };
    window.addEventListener('sz-plan-before-build',start);window.addEventListener('keydown',key);
@@ -233,9 +259,9 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  {drawer==='report'&&report&&<><label className="atlas-field">史实断面<select value={compareYear} onChange={e=>setCompareYear(+e.target.value)}>{ERAS.map(e=><option key={e.year} value={e.year}>{e.year} · {e.title}</option>)}</select></label>
   {reportTable(report.live,report.real)}<p>步行圈按站区 650 米内的建筑体量估算。运行用时为各线端到端用时合计。</p>
   <h3>使命履历</h3>{MANDATES.filter(m=>c?.mandates?.granted[m.id]!==undefined).map(m=><p key={m.id}>{m.title} · {c?.mandates?.completed[m.id]!==undefined?'已完成':'建设中'}</p>)}</>}
- {drawer==='network'&&<><NetworkOverview/>{c?.network.lines.map(l=><button className="atlas-archive-row" key={l.id} onClick={()=>{navigate(null);useStore.getState().set({selection:{kind:'station',id:l.stations[0].id}});safeFly(l.stations[0].position);}}>调度 {l.name}</button>)}</>}
+ {drawer==='network'&&<><NetworkOverview onResume={()=>navigate(null)}/>{c?.network.lines.map(l=><button className="atlas-archive-row" key={l.id} onClick={()=>{navigate(null);useStore.getState().set({selection:{kind:'station',id:l.stations[0].id}});safeFly(l.stations[0].position);}}>调度 {l.name}</button>)}</>}
  {drawer==='advanced'&&<>
-   <button className="atlas-list-button" onClick={()=>{navigate(null);showNetwork();useStore.getState().set({xray:!s.xray});}}>X-Ray 站厅与配线</button>
+   <button className="atlas-list-button" onClick={()=>{navigate(null);toggleXRay();}}>X-Ray 站厅与配线</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);showNetwork();useStore.getState().set({tool:'depot',depotDraft:[]});setNotice('点击圈定车辆段，Enter 闭合边界');}}>圈建车辆段</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);useOperations.getState().set({layer:'iso',followMode:false});setNotice('在地图点选起点，计算 15 / 30 / 45 分钟等时圈');}}>通勤等时圈</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);follow();setNotice('点击街区，跟随一位市民');}}>跟随一位市民</button>
