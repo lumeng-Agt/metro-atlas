@@ -8,7 +8,10 @@ export const lineKey=(r:Pick<HistoryRecord,'name'>)=>r.name.includes('6号线支
 export const isOpen=(r:Pick<HistoryRecord,'status'>)=>['operated','opened_or_completed'].includes(r.status);
 export const stationKey=(name:string)=>name.replace('皇岗（今福田口岸）','福田口岸');
 export interface Episode {id:string;date:string;title:string;opening:string;outcome:string;source:string;sourceTitle:string;records:HistoryRecord[];focus:HistoryRecord[];kind:'opening'|'plan'|'context';archetype:EpisodeArchetype;corridorPoints?:Point[]}
-export interface JourneyLine {key:string;color:string;stations:HistoryStation[];points:Point[]}
+export interface JourneyLine {
+ key:string;color:string;stations:HistoryStation[];points:Point[];
+ loop?:boolean;speed?:number;branches?:Pick<JourneyLine,'stations'|'points'>[];
+}
 export function episodeView(e:Episode,recordId:string|null):Episode{
  const record=e.records.find(r=>r.id===recordId);
  if(!record)return e;
@@ -121,6 +124,7 @@ export interface Corridor {
  trackRate?:number;
  stationRate?:number;
  walkRadius?:number;
+ areas?:string[];
  loop?:boolean;
 }
 
@@ -174,6 +178,36 @@ export function namedStation(p:Point,used:Pick<HistoryStation,'name'|'position'>
   :stationName(p,used,nearbyCrossing(p,roadCandidates(p))||snapRoad(p).name);
 }
 
+interface CorridorGuide {clues:[string,Point][]}
+const guide=(clues:[string,Point][]):CorridorGuide=>({clues});
+const longCorridorGuides:Record<string,[CorridorGuide,CorridorGuide,CorridorGuide]>={
+ '10号线':[
+  guide([['坂田',[114.0583,22.6376]],['坂雪岗华为',[114.0621,22.6531]],['华南城',[114.1173,22.6786]]]),
+  guide([['梅林',[114.041,22.570]],['梅观民治',[114.033,22.623]],['清湖',[114.039,22.667]],['观澜南',[114.071,22.689]]]),
+  guide([['泥岗',[114.094,22.570]],['清平清水河',[114.100,22.595]],['布吉吉华',[114.111,22.628]],['上李朗',[114.139,22.664]]]),
+ ],
+ '11号线':[
+  guide([['前海湾',[113.8932,22.5404]],['机场 T3',[113.809,22.6264]],['福海',[113.802,22.696]]]),
+  guide([['宝安大道',[113.889,22.554]],['西乡',[113.865,22.590]],['老机场',[113.832,22.650]],['沙井东',[113.837,22.731]]]),
+  guide([['南头',[113.927,22.550]],['西乡腹地',[113.893,22.587]],['航城',[113.866,22.623]],['福永东',[113.856,22.678]],['新桥',[113.858,22.741]]]),
+ ],
+ '6号线':[
+  guide([['石岩',[113.927,22.686]],['阳台山东',[113.9866,22.6707]],['龙华红山',[114.0185,22.6246]]]),
+  guide([['光明东',[113.952,22.766]],['福城',[114.032,22.709]],['观澜南',[114.042,22.681]],['民治',[114.040,22.621]],['梅林',[114.063,22.575]]]),
+  guide([['茅洲河南',[113.87,22.759]],['玉塘',[113.900,22.731]],['石岩南',[113.914,22.660]],['西丽湖',[113.963,22.614]],['梅林西',[114.022,22.575]]]),
+ ],
+ '14号线':[
+  guide([['布吉',[114.1165,22.6044]],['龙岗大道·大运',[114.2234,22.6885]],['坪山中心',[114.3474,22.7114]]]),
+  guide([['清水河',[114.109,22.598]],['布龙路',[114.130,22.654]],['水官北',[114.189,22.684]],['龙岗中心城',[114.246,22.729]],['坪山站北',[114.323,22.735]]]),
+  guide([['南湾',[114.152,22.597]],['横岗南',[114.196,22.622]],['园山',[114.234,22.646]],['碧岭',[114.291,22.664]],['坪山南',[114.350,22.674]],['坑梓东',[114.385,22.735]]]),
+ ],
+ '5号线':[
+  guide([['西丽',[113.9489,22.5836]],['深圳北站',[114.0253,22.6132]],['布吉',[114.1165,22.6044]]]),
+  guide([['南头',[113.922,22.553]],['深大北',[113.957,22.558]],['侨香',[114.003,22.567]],['梅林',[114.057,22.578]],['泥岗',[114.103,22.567]]]),
+  guide([['宝安西乡',[113.862,22.586]],['流塘',[113.904,22.604]],['大浪南',[113.986,22.632]],['龙华中心',[114.018,22.654]],['坂田北',[114.068,22.650]],['吉华',[114.117,22.631]]]),
+ ],
+};
+
 function candidatePositions(base:Corridor,count:number,lateral:number,straighten:number,stagger=false):Point[]{
  const {loop,points}=base;
  const guides=sampleAlignment(points,count,!!loop);
@@ -184,8 +218,17 @@ function candidatePositions(base:Corridor,count:number,lateral:number,straighten
   const [ax,ay]=local(before,p),[bx,by]=local(after,p);
   const taper=loop?1:Math.min(1,i*.7,(count-1-i)*.7);
   const side=lateral*taper*(stagger&&i%3===0?.2:1);
-  const preferred=offset(p,-dy/length*side+(ax+bx)*straighten,dx/length*side+(ay+by)*straighten);
-  const road=parallelRoad(p,preferred,[dx,dy]);
+  const nx=-dy/length,ny=dx/length;
+  const guided=side;
+  const preferred=offset(p,nx*guided+(ax+bx)*straighten,ny*guided+(ay+by)*straighten);
+  let road=parallelRoad(p,preferred,[dx,dy]);
+  // Road snapping near the shore can fall back to the original corridor.
+  if(road===p&&Math.abs(lateral)>1000){
+   for(const ratio of [.85,.7,.55,.4]){
+    const near=offset(p,nx*guided*ratio,ny*guided*ratio);
+    if(!stationBoundary(near)){road=parallelRoad(p,near,[dx,dy]);break;}
+   }
+  }
   return distance(road,before)>=420&&distance(road,after)>=420?road:p;
  });
 }
@@ -206,6 +249,11 @@ function candidate(base:Corridor,id:'alternative'|'district',positions:Point[],w
   speed:rapid?(base.express?1250:1100):base.express?835:620,dwell:rapid?.4:.65};
 }
 
+export function middleSeparation(a:Corridor,b:Corridor){
+ const guides=sampleAlignment(a.points,25,Boolean(a.loop)).slice(5,20);
+ return guides.reduce((sum,p)=>sum+Math.min(...b.points.slice(1).map((q,i)=>pointSegment(p,b.points[i],q).distance)),0)/guides.length;
+}
+
 const corridorCache=new WeakMap<HistoryRecord,WeakMap<SpatialContext,Corridor[]>>();
 export function corridors(e:Episode,spatial?:SpatialContext):Corridor[]{
  const r=phaseRecord(e),cached=spatial&&corridorCache.get(r)?.get(spatial);
@@ -219,39 +267,78 @@ export function corridors(e:Episode,spatial?:SpatialContext):Corridor[]{
  const fastCount=Math.max(min,Math.min(max,Math.round(guideLength/1350)+(base.loop?0:1)));
  const districtCount=Math.max(min,Math.min(max,Math.round(guideLength/1140)+(base.loop?0:1)));
  const basePeople=spatial?corridorMetrics(base,spatial).people:0;
- function select(id:'alternative'|'district',side:number,preferredCount:number){
+ const long=guideLength>=10000;
+ const guides=long&&/^(5号线一期|6号线$|10号线$|11号线一期|14号线$)/.test(r.name)?longCorridorGuides[lineKey(r)]:undefined;
+ function select(id:'alternative'|'district',side:number,preferredCount:number,other?:Corridor){
   const rapid=id==='alternative', target=rapid?.83:.94, low=rapid?.7:.75,high=rapid?.92:1.05;
   const walkRadius=rapid?(count===3?525:lineKey(r)==='6号线支线'?450:560):(count===3?580:600);
-  if(!spatial||!basePeople)return candidate(base,id,candidatePositions(base,preferredCount,side,rapid?.23:.06),walkRadius);
+  if(long)side=Math.sign(side)*Math.max(1450,Math.min(3300,guideLength*.092));
+  const authored=guides?.[rapid?1:2];
+  const guideRoute=authored?{...base,points:[base.points[0],...authored.clues.map(([,p])=>p),base.points.at(-1)!]}:base;
+  if(authored)side=Math.sign(side)*260;
+  if(!long&&(!spatial||!basePeople))return candidate(base,id,candidatePositions(base,preferredCount,side,rapid?.23:.06),walkRadius);
   let best:Point[]|undefined,bestRadius=walkRadius,bestScore=Infinity;
   const counts=new Set([preferredCount,Math.max(min,Math.min(max,count)),min,max]);
-  const offsets=[1,.68,1.35,.42,1.75,-.85,2.35,-1.65,3,-2.45,.18,0];
+  const offsets=authored?[0,1,-1,1.7]:long?[1,.85,1.18,1.36,.7,1.55]:[1,.68,1.35,.42,1.75,-.85,2.35,-1.65,3,-2.45,.18,0];
   const baseCost=(base.trackRate??.94)*guideLength/1000+count*.2;
   const baseMinutes=guideLength/(base.express?900:620)+Math.max(0,count-2)*.65;
-  for(const radius of [walkRadius,walkRadius-35,walkRadius-70,walkRadius+20]){
-   for(const n of counts){
-    for(const multiplier of offsets)for(const stagger of [false,true]){
-     const positions=candidatePositions(base,n,side*multiplier,rapid?.23:.06,stagger);
-     const line=base.loop?[...positions,positions[0]]:positions;
-     const length=pathLength(line),spacing=length/(line.length-1);
-     const people=catchment(positions,spatial,radius).people,ratio=people/basePeople;
+  const trials=[...counts].flatMap(n=>offsets.flatMap(multiplier=>(long?[false]:[false,true]).map(stagger=>{
+   const positions=candidatePositions(guideRoute,n,side*multiplier,rapid?.23:.06,stagger);
+   const line=base.loop?[...positions,positions[0]]:positions;
+   const separation=long?Math.min(...[base,...other?[other]:[]].flatMap(route=>{
+    const trial={...base,points:line};
+    return [middleSeparation(trial,route),middleSeparation(route,trial)];
+   })):0;
+   return {n,multiplier,stagger,positions,length:pathLength(line),separation};
+  })));
+  for(const radius of (long?[walkRadius,walkRadius+90,walkRadius+180,walkRadius+300,walkRadius-65]:[walkRadius,walkRadius-35,walkRadius-70,walkRadius+20])){
+   for(const {n,multiplier,stagger,positions,length,separation} of trials){
+     const spacing=length/(positions.length-(base.loop?0:1));
+     const separationPenalty=long?Math.max(0,1050-separation)*.35+Math.max(0,1450-separation)*.003:0;
+     const ratio=spatial&&basePeople?catchment(positions,spatial,radius).people/basePeople:target;
      const outside=Math.max(0,low-ratio,ratio-high);
      const crowded=positions.slice(1).filter((p,i)=>distance(p,positions[i])<450).length;
      const fastCost=(base.stations.length===3?.48:.59)*length/1000+n*.12;
      const fastMinutes=length/(base.express?1250:1100)+Math.max(0,n-2)*.4;
      const detour=rapid?(Math.max(0,fastCost/baseCost-.86)+Math.max(0,fastMinutes/baseMinutes-.95))*14:0;
      const valid=!outside&&(!rapid||(fastCost<baseCost*.9&&fastMinutes<baseMinutes));
-     const score=(valid?0:6)+detour+outside*45+Math.abs(ratio-target)*2+Math.max(0,890-spacing,spacing-1610)/750+
+     const score=separationPenalty+(valid?0:6)+detour+outside*45+Math.abs(ratio-target)*2+Math.max(0,890-spacing,spacing-1610)/750+
       crowded*.4+Math.abs(spacing-1250)/16000+Math.abs(1-multiplier)*.08+Number(stagger)*.035+
       Math.max(0,length/guideLength-1.12)*3;
      if(score<bestScore){best=positions;bestRadius=radius;bestScore=score;}
-    }
    }
    if(bestScore<6)break;
   }
   return candidate(base,id,best!,bestRadius);
  }
- const options=[base,select('alternative',fastSide,fastCount),select('district',districtSide,districtCount)];
+ const rapid=select('alternative',fastSide,fastCount);
+ const options=[base,rapid,select('district',districtSide,districtCount,rapid)];
+ const clues=options.map((route,i)=>(guides?.[i].clues??[])
+  .filter(([,point])=>route.points.slice(1).some((p,j)=>pointSegment(point,route.points[j],p).distance<=1400))
+  .map(([name])=>name));
+ const names=options.map((route,i)=>[...new Set([...clues[i],...routeAreaNames(route)])]);
+ const assigned=new Set<string>();
+ options.forEach((route,i)=>{
+  const candidates=names[i];
+  const unique=candidates.filter(name=>names.every((other,j)=>i===j||!other.includes(name)));
+  const ordered=[...new Set([...clues[i],...unique,...candidates,...route.stations.slice(1,-1).map(st=>st.name)])];
+  const chosen=ordered.slice(0,3);
+  if(!chosen.length)chosen.push(route.stations[0].name);
+  let signature=[...chosen].sort().join('|');
+  for(const name of ordered.slice(3)){
+   if(!assigned.has(signature))break;
+   chosen[chosen.length-1]=name;signature=[...chosen].sort().join('|');
+  }
+  if(assigned.has(signature)){
+   const anchor=route.stations[Math.floor(route.stations.length/2)];
+   const [east,north]=local(anchor.position,base.stations[0].position);
+   const bearing=Math.abs(east)>Math.abs(north)?(east>0?'东':'西'):(north>0?'北':'南');
+   chosen.push(anchor.name+' '+bearing+'段 '+(distance(anchor.position,base.stations[0].position)/1000).toFixed(1)+' km');
+   signature=[...chosen].sort().join('|');
+  }
+  route.areas=chosen;
+  assigned.add(signature);
+ });
  if(spatial){
   let bySpatial=corridorCache.get(r);
   if(!bySpatial){bySpatial=new WeakMap();corridorCache.set(r,bySpatial);}
@@ -260,7 +347,7 @@ export function corridors(e:Episode,spatial?:SpatialContext):Corridor[]{
  return options;
 }
 
-export function corridorAreas(c:Corridor):string[]{
+function routeAreaNames(c:Corridor):string[]{
  const stations=c.stations.length>4?c.stations.slice(1,-1):c.stations;
  const areas=[...new Set(stations.map(s=>areaAt(s.position).name))];
  const distinct=areas.length>=3?areas:[...new Set([...areas,...c.stations.map(s=>areaAt(s.position).name)])];
@@ -275,9 +362,10 @@ export function corridorAreas(c:Corridor):string[]{
    if(distinct.length>=3)break;
   }
  }
- if(distinct.length<=4)return distinct;
- return Array.from({length:4},(_,i)=>distinct[Math.round(i*(distinct.length-1)/3)]);
+ return distinct;
 }
+
+export const corridorAreas=(c:Corridor)=>c.areas??routeAreaNames(c).slice(0,4);
 
 export function blindOptions(e:Episode,spatial?:SpatialContext):Corridor[]{
  const seed=Array.from(e.id).reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);

@@ -3,9 +3,10 @@ import {ArrowRight,Check,ChevronLeft,ChevronRight,Layers3,Pause,PenLine,Play,Rot
 import type {HistoryData} from '../types';
 import {chapterPrelude,corridorAreas,corridorMetrics,corridorVerdict,lineKey,referenceCorridor,referenceRate,statusLabel,visibleChapters,type Episode,type SpatialContext} from './model';
 import {canMerge,chapterSites,corridorLabel,corridorRecords,evolutionDecision,hasPeak,isFinalNetwork,journeyNetwork,ORGANIZATIONS,PEAK_LIMIT,phaseRecord,RETROFIT_COST,TRAIN_COST,siteOutcome,stationAnchors,stationMetrics,whitepapers,type Organization} from './decisions';
-import {availableRoutes,chosenCorridor,currentSite,journeyPeak,liveOverrides,tourCorridor,useJourney} from './state';
+import {canAffordSite,availableRoutes,chosenCorridor,currentSite,journeyPeak,liveOverrides,tourCorridor,useJourney} from './state';
 import {distance} from '../engine';
-import {areaAt} from '../places';
+import {chapterMission} from './chapterMissions';
+import {commuterTrip} from './commuterStories';
 
 import {whitepaperComparison} from './whitepaper';
 
@@ -35,6 +36,11 @@ export function DecisionStage({e,s,history,spatial}:{e:Episode;s:Journey;history
  const stop=line?.stations[Math.min(s.tourIndex,line.stations.length-1)];
  const network=useMemo(()=>opened?journeyNetwork(history,e.date,true,liveOverrides(s)):[],[opened,history,e,s.overrides,s.historicalOnly]);
  const changed=Object.keys(s.draft).length>0;
+ const commute=useMemo(()=>touring||opened?commuterTrip(history,e,spatial,touring?{...liveOverrides(s),...s.draft}:liveOverrides(s),
+  s.historicalOnly?[]:s.retrofits.filter(name=>!s.retrofitDates[name]||s.retrofitDates[name]<=e.date)):null,
+  [touring,opened,history,e,spatial,s.overrides,s.historicalOnly,s.draft,s.retrofits,s.retrofitDates]);
+ const futureReady=isFinalNetwork(e)&&s.completed.includes(e.id);
+ const siteAffordable=!site||!station||!puzzle||canAffordSite(s,site,spatial);
  const nextTour=records[records.findIndex(r=>r.id===s.recordId)+1];
  const nextRoute=records.find(r=>!s.routeDone.includes(r.id)&&r.id!==s.recordId);
  const sites=useMemo(()=>chapterSites(chapter,history),[chapter,history]);
@@ -53,16 +59,16 @@ export function DecisionStage({e,s,history,spatial}:{e:Episode;s:Journey;history
  const title=deciding?(blind?'这条线，应该怎么走？':peak?'把新线交给早高峰':e.title):
   revealed?(blind?'当年定案揭晓':'这一幕的历史结论'):station?site?.story.name+(puzzle?' · 工程抉择':' · 街区选址'):
   touring?'首班车巡礼':dispatch?'早高峰实战疏导':'这一幕的历史结论';
- const firstArea=areaAt(actual.stations[0].position).name,lastArea=areaAt(actual.stations.at(-1)!.position).name;
- const mission=e.date==='1998-05'?'让口岸、罗湖商贸区与福田连成一线，给后续西延留出空间。':
-  actual.loop?'让前海、南山与宝安的站区在环线上双向接驳。':
-  '接起'+firstArea+'与'+lastArea+'，让沿途街区更容易到达车站。';
- const intro=deciding?(blind?head(mission)+'。':head(e.opening)+'。'):revealed?(blind?recap:e.outcome):
+ const intro=deciding?(head(chapterMission(e))+'。'):revealed?(blind?recap:e.outcome):
   station?site?.story.brief:touring?record.name+' · 逐站查看新线怎样接入沿途街区。':
   dispatch?'点击地图线路或瓶颈站调度。清空本轮滞留，并完成准点送达。':((s.choice==='alternative'?'你选择了「'+evolutionDecision(e)[1]+'」。':'')+head(e.outcome)+'。');
  const tourStep=(delta:number)=>s.set({tourIndex:Math.max(0,Math.min((line?.stations.length||1)-1,s.tourIndex+delta)),tourJump:s.tourJump+1,tourPaused:true});
- return <section className={'decision-stage v21-stage '+(station?'station-stage':opened&&dispatch?'dispatch-stage':'')} data-testid="decision-stage" aria-label="当前历史决策">
-  {records.length>1&&<nav className="phase-capsules" aria-label="同日分期进度" data-testid="phase-capsules">
+ return <>{commute&&<aside className="commuter-card" data-testid="commuter-story" aria-label="市民通勤纪事">
+  <small>市民通勤纪事 · {commute.person}</small><p>{commute.moment}</p>
+  <div><span>地面 <b>{commute.ground}</b> 分</span><ArrowRight size={14}/><span>地铁 <b>{commute.minutes}</b> 分</span>
+   <strong>{commute.saved>=0?'每程省':'每程多用'} {Math.abs(commute.saved)} 分</strong></div>
+ </aside>}<section className={'decision-stage v21-stage '+(station?'station-stage':opened&&dispatch?'dispatch-stage':'')} data-testid="decision-stage" aria-label="当前历史决策">
+  {records.length>1&&!opened&&<nav className="phase-capsules" aria-label="同日分期进度" data-testid="phase-capsules">
    {records.map(r=><span key={r.id} aria-current={(deciding||revealed||touring)&&r.id===s.recordId?'step':undefined} className={s.routeDone.includes(r.id)?'done':''}>{s.routeDone.includes(r.id)?<Check size={12}/>:<i style={{background:r.color}}/>}{corridorLabel(r)}</span>)}
    {sites.length>0&&<span aria-current={station?'step':undefined}>名站解谜</span>}
    <span aria-current={touring?'step':undefined}>首班车并网</span>
@@ -70,7 +76,7 @@ export function DecisionStage({e,s,history,spatial}:{e:Episode;s:Journey;history
    {nextRoute&&(deciding||revealed)&&<button onClick={s.fastForward} data-testid="skip-same-day">其余同日分期按史实快进</button>}
   </nav>}
   <div className="decision-intro"><small><i/>{deciding?(blind?'盲测规划':peak?'通车节点':'历史演进'):revealed?'走廊复盘':station?'名站解谜 · '+(s.siteIndex+1)+' / '+sites.length:touring?'首班车巡礼':dispatch?'代表日 · 早高峰':'历史结论'}</small>
-   <h2>{title}</h2><p>{intro}</p>
+   <h2>{title}</h2><p data-testid="chapter-mission">{intro}</p>
    {prelude&&<p className="chapter-prelude" data-testid="chapter-prelude">前情 · {prelude}</p>}
    {deciding&&blind&&!prelude&&<p className="budget">工程参考区间（估）¥{Math.round(budget*.75)}–{Math.round(budget*1.25)} 亿</p>}
   </div>
@@ -106,7 +112,7 @@ export function DecisionStage({e,s,history,spatial}:{e:Episode;s:Journey;history
   {puzzle&&draftSite&&<><div className="engineering-options" data-testid="engineering-options">{puzzle.map((option,i)=><button key={option.label} aria-pressed={s.siteOption===i} onClick={()=>s.set({siteOption:i})}>
    <strong>{option.label}</strong><span>{option.detail}</span>
    <small><b>{option.meters} 米</b>步行 · {option.fund>0?'节余 ¥'+option.fund.toFixed(1)+' 亿':option.fund<0?'动用 ¥'+(-option.fund).toFixed(1)+' 亿':'本期核定造价'}</small>
-  </button>)}</div><div className="decision-action"><output>{number(draftSite.people)} 人步行覆盖</output>{action('确认工程方案','confirm-station',s.confirm)}</div></>}
+  </button>)}</div><div className="decision-action"><output>{number(draftSite.people)} 人步行覆盖</output>{!siteAffordable&&<small>机动金不足，可选另一项。</small>}{action('确认工程方案','confirm-station',s.confirm,!siteAffordable)}</div></>}
   {station&&!puzzle&&walking&&<><div className="v21-anchors">{anchors.map((a,i)=><button key={a.label} aria-pressed={s.anchor?.[0]===a.position[0]&&s.anchor?.[1]===a.position[1]} onClick={()=>s.set({anchor:a.position})}><b>{'ABC'[i]}</b>{a.label}</button>)}</div>
    <div className="station-metrics" data-testid="station-metrics">
     <strong>{number(walking.people)} 人 <small>600 米步行圈</small></strong>
@@ -120,8 +126,9 @@ export function DecisionStage({e,s,history,spatial}:{e:Episode;s:Journey;history
     <button disabled={s.tourIndex>=line.stations.length-1} onClick={()=>tourStep(1)}>下一站<ChevronRight size={15}/></button></nav>
   </div>{merger()}</>}
   {opened&&<>{dispatch?<PeakControls e={e} s={s} network={network} spatial={spatial}/>:<div className="opening-result"><Layers3 size={24}/><strong>{network.length}<small> 条线路在此时运行</small></strong>{e.kind!=='opening'&&<small>{e.records[0]?statusLabel(e.records[0]):'城市序章'}</small>}</div>}
-   <div className="decision-action">{action(nextLabel,'next-episode',s.next)}{whitepapers[e.date]&&(e.date!=='2026-10-01'||isFinalNetwork(e))&&<button className="quiet-action" data-testid="open-whitepaper" onClick={()=>s.set({whitepaper:true})}>查看阶段白皮书</button>}<button className="replay-episode" onClick={()=>s.jump(s.index)}>重看本幕</button></div></>}
- </section>;
+   <div className="decision-action">{futureReady?action('继续建设我的 2026+ 深圳','enter-future',s.enterFuture):action(nextLabel,'next-episode',s.next)}{whitepapers[e.date]&&(e.date!=='2026-10-01'||isFinalNetwork(e))&&<button className="quiet-action" data-testid="open-whitepaper" onClick={()=>s.set({whitepaper:true})}>查看阶段白皮书</button>}<button className="replay-episode" onClick={()=>s.jump(s.index)}>重看本幕</button></div></>}
+ {s.futureError&&<p role="alert">{s.futureError}</p>}
+ </section></>;
 }
 function PeakControls({e,s,network,spatial}:{e:Episode;s:Journey;network:ReturnType<typeof journeyNetwork>;spatial:SpatialContext}){
  const plan=useMemo(()=>journeyPeak(e,s,spatial,network),[e,network,spatial,s.fleetOrders,s.retrofits,s.retrofitDates,s.overrides,s.historicalOnly,s.tactics,s.headway,s.organization]);
@@ -138,7 +145,15 @@ function PeakControls({e,s,network,spatial}:{e:Episode;s:Journey;network:ReturnT
  const limited=line.required>line.fleet;
  const risk=scenario.stations.find(b=>b.name===s.dispatchStation)?.risk;
  const remaining=Math.max(0,Math.ceil(PEAK_LIMIT-(stats?.elapsed||0)));
+ const relief=plan.relief.find(link=>link.from===line.key)??plan.relief[0];
+ const confined=plan.lines.some(l=>l.formation==='6B');
+ const waveStatus=(stats?.elapsed??0)<plan.wave.start?'即将到站':(stats?.elapsed??0)<plan.wave.end?'客流涌入':'波次已过';
  return <div className="peak-controls" data-testid="peak-controls">
+  <div className="era-wave" data-testid="era-wave"><b>{plan.wave.label}</b><span>{waveStatus} · {plan.wave.stations.map(i=>scenario.stations[i].name).join('、')}</span></div>
+  {(relief||confined)&&<div className="peak-synergy">
+   {relief&&<span data-testid="cross-line-relief">⇄ {relief.from}{plan.lines.find(l=>l.key===relief.from)?.mode==='express'?'快车':''}为{relief.to}分担 {Math.round(relief.fraction*100)}% {relief.zone}</span>}
+   {confined&&<span data-testid="formation-warning">⚠ 3号线 6B 编组运力吃紧</span>}
+  </div>}
   <div className="dispatch-focus">
    <label className="sr-only" htmlFor="dispatch-line">焦点线路</label>
    <select id="dispatch-line" value={line.key} onChange={ev=>s.set({dispatchLine:ev.target.value,dispatchStation:null})}>{plan.lines.map(l=><option key={l.key} value={l.key}>{l.key}</option>)}</select>
@@ -176,6 +191,9 @@ export function Whitepaper({e,s,history,spatial}:{e:Episode;s:Journey;history:Hi
    </tbody>
   </table>
   <p className="planning-review">{summary}</p>
-  <footer><small>600 米步行圈 · 110 米内快换 · 游戏机动金</small><button className="journey-primary" onClick={()=>s.set({whitepaper:false})}>继续旅程 <ArrowRight size={16}/></button></footer>
+  <footer><small>{isFinalNetwork(e)?'2026.10.01 · 17 条运营线路':'600 米步行圈 · 110 米内快换'}</small>
+   {isFinalNetwork(e)?<button className="journey-primary" data-testid="whitepaper-enter-future" onClick={()=>{if(!s.completed.includes(e.id))s.merge(false);s.enterFuture();}}>继续建设我的 2026+ 深圳 <ArrowRight size={16}/></button>
+    :<button className="journey-primary" onClick={()=>s.set({whitepaper:false})}>继续旅程 <ArrowRight size={16}/></button>}</footer>
+  {s.futureError&&<p role="alert">{s.futureError}</p>}
  </aside>;
 }

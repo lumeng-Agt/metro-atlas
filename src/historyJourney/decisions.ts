@@ -12,7 +12,7 @@ const peakHubs: Record<string, string[]> = {
  '2009-09-28':['深大','高新园','世界之窗'],
  '2011-06-28':['老街','深圳北','布吉'],
  '2016-06-28':['车公庙','福田','后海'],
- '2016-10-28':['车公庙','福民','黄贝岭'],
+ '2016-10-28':['车公庙','福民','黄贝岭','布吉'],
  '2020-08-18':['深圳北','五和','福田口岸'],
  '2022-10-28':['岗厦北','大运','布吉'],
  '2022-12-28':['大运','龙城广场','双龙'],
@@ -52,6 +52,8 @@ export function corridorLabel(record:HistoryRecord){
 export interface Rewrite {
  recordId: string;
  stations?: HistoryStation[];
+ speed?: number;
+ dwell?: number;
  station?: {name: string; position: Point};
  sites?: Record<string,SiteChoice>;
 }
@@ -83,6 +85,13 @@ export function journeyNetwork(h: HistoryData, date: string, inclusive: boolean,
   }
   return stations === line.stations ? line : {...line, stations, points:smoothTrack(stations.map(st => st.position))};
  });
+}
+
+export function lineFormation(date:string,line:string,overrides:Overrides){
+ if(line!=='3号线'||date<'2016')return undefined;
+ const story=siteStoryById.get('caopu-buji')!;
+ const choice=Object.values(overrides).find(edit=>edit.sites?.[story.id])?.sites?.[story.id];
+ return choice?story.options?.[choice.option??1]?.formation:undefined;
 }
 
 export interface StationSite {
@@ -205,7 +214,7 @@ export const ORGANIZATIONS = {
 } as const;
 export type Organization = keyof typeof ORGANIZATIONS;
 export const PEAK_LIMIT=750;
-export const STARTING_RESERVE=12;
+export const STARTING_RESERVE=8.5;
 export const TRAIN_COST=1.6;
 export const RETROFIT_COST=1.8;
 

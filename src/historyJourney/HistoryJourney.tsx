@@ -9,6 +9,8 @@ import {visibleChapters,uniqueStations,growth,lineTransfers,lineKey,statusLabel,
 import {DecisionStage,Whitepaper} from './DecisionStage';
 import {createStationStories} from './stationStory';
 import {focusStation} from './cameraDirector';
+import FutureStage from './FutureStage';
+import {isFinalNetwork} from './decisions';
 
 function Fps(){
  const ref=useRef<HTMLOutputElement>(null);
@@ -50,13 +52,16 @@ export default function HistoryJourney({history,spatial}:{history:HistoryData;sp
  const play=(name:string)=>{s.set({subtitle:name});const clip=history.clips.find(c=>c.name===name);if(clip){voice.current?.pause();voice.current=new Audio('./'+clip.path);void voice.current.play().catch(()=>{});}};
  const voice=useRef<HTMLAudioElement|null>(null);useEffect(()=>()=>voice.current?.pause(),[]);
  const go=(index:number)=>{s.jump(index);setFilter('');};
+ if(s.mode==='future'&&s.future)return <FutureStage history={history} spatial={spatial} s={s} save={s.future} theme={theme} toggleTheme={toggleTheme} fps={<Fps/>}/>;
  if(s.mode==='menu')return <main className="journey-menu" data-testid="dual-menu">
   <div className="menu-kicker"><span className="atlas-mark"><TrainFront size={19}/></span> SHENZHEN CITY ATLAS <span>VOL. 02 / 2026</span></div>
   <div className="menu-title"><small>一座城市，三十四年的选择。</small><h1>跟着深圳<br/>一起决定<span>。</span></h1><p>从口岸的一条线，到千万人的日常。<br/>回到每一个转折，亲手决定城市下一程。</p></div>
   <section className="mode-cards"><article className="story-entry"><div><small>01 / THE CITY WE BUILT</small><h2>跟着深圳建地铁</h2><p>1992—2026 建设史主线</p></div><button className="journey-primary" data-testid="start-history" onClick={()=>s.begin(false)}>从 1992 年开始 <ArrowRight size={19}/></button><footer>{save&&<button onClick={()=>s.begin(true)}>继续上次 · {save.episodeId===e.id?e.date:s.episodes.find(e=>e.id===save.episodeId)?.date} <ArrowUpRight size={14}/></button>}<button onClick={()=>drawer('timeline')}>全时间轴任选章节 <Clock3 size={14}/></button></footer></article>
    <button className="sandbox-entry" data-testid="start-sandbox" onClick={sandbox}><small>02 / THE CITY YOU IMAGINE</small><h2>平行深圳</h2><p>自由规划沙盒</p><span>一笔新线路，另一种可能。<br/>自由建设 · 地下精修 · 运营试跑</span><ArrowUpRight size={23}/></button>
   </section>
-  <div className="menu-edition"><span>纯离线城市图集 · 540 个站点与站区</span><span>1992.07 <i/> 2026.10.01</span><b>v2.3.0</b></div>
+  {(s.future||save?.completed.some(id=>s.episodes.some(ep=>ep.id===id&&isFinalNetwork(ep))))&&<button className="journey-primary future-resume" data-testid="resume-future" onClick={s.enterFuture}>我的 2026+ 深圳 <ArrowRight size={16}/></button>}
+  {s.futureError&&<p role="alert">{s.futureError}</p>}
+  <div className="menu-edition"><span>纯离线城市图集 · 540 个站点与站区</span><span>1992.07 <i/> 2026.10.01</span><b>v2.4.0</b></div>
   {s.drawer==='timeline'&&renderTimeline()}
  </main>;
  function renderTimeline(){const list=visible.filter(({episode})=>(timelineLine==='all'||episode.records.some(r=>lineKey(r)===timelineLine))&&[episode.title,episode.date,...episode.records.flatMap(r=>[r.name,...r.stations.map(st=>st.name)])].join(' ').includes(filter));return <aside className="journey-drawer timeline-drawer" role="dialog" aria-label="全时间轴章节"><header><div><small>1992—2026 / CHAPTERS</small><h2>一座城市的下一程</h2></div><button aria-label="关闭抽屉" onClick={()=>s.set({drawer:'none'})}><X size={19}/></button></header>{viewSwitch('时间轴')}<div className="timeline-search"><input autoFocus aria-label="搜索历史章节" placeholder="年份、线路、车站，如 2016 / 湖贝" value={filter} onChange={ev=>setFilter(ev.target.value)}/><select aria-label="按线路筛选时间轴" value={timelineLine} onChange={ev=>setTimelineLine(ev.target.value)}><option value="all">全市时间序</option>{lines.map(l=><option key={l}>{l}</option>)}</select></div><div className="chapter-scroll">{list.map(({episode,index})=><button className={'chapter-row '+(s.index===index?'current':'')} key={episode.id} data-testid={'chapter-'+index} onClick={()=>go(index)}><time>{episode.date.replaceAll('-','.')}</time><span><b>{episode.title}</b><small>{episode.records.map(r=>r.name).slice(0,3).join(' · ')||'城市序章'}</small></span><i>{s.completed.includes(episode.id)?<Check size={15}/>:String(visible.findIndex(row=>row.index===index)+1).padStart(2,'0')}</i></button>)}</div><footer>{visible.length} 幕{s.view==='chronicle'?' · 109 条分期 · 540 个站点与站区':' · 精选建设与通车节点'}</footer></aside>;}

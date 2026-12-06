@@ -13,6 +13,7 @@ interface EngineeringOption {
  fund: number;
  rideSeconds: number;
  exits: Exit[];
+ formation?: {label:string;capacityFactor:number};
 }
 export interface SiteStory {
  id: string;
@@ -38,22 +39,22 @@ export const stationStories: SiteStory[] = [
   brief:'3 号线接入东门。上下两层双岛四线，每层都能让同向乘客横过站台。',
   links:[exit('东门步行街',145,115)],historicalMeters:18,
   options:[
-   {label:'保留常规通道',detail:'经楼梯和付费区通道换乘，高峰客流在楼梯口交汇。',meters:215,fund:1.5,rideSeconds:0,exits:[]},
-   {label:'重构双岛四线',detail:'让 1 / 3 号线同向列车对开车门，横过站台即可换乘。',meters:18,fund:-.7,rideSeconds:0,exits:[exit('东门直达口',145,115)]},
+   {label:'保留常规通道',detail:'经楼梯和付费区通道换乘，高峰客流在楼梯口交汇。',meters:215,fund:.9,rideSeconds:0,exits:[]},
+   {label:'重构双岛四线',detail:'让 1 / 3 号线同向列车对开车门，横过站台即可换乘。',meters:18,fund:-1.7,rideSeconds:0,exits:[exit('东门直达口',145,115)]},
   ]},
  {id:'caopu-buji',date:'2011-06-28',name:'草埔—布吉',record:'3号线',station:'草埔',layout:'viaduct',
   brief:'3 号线接入二线关外。顺龙岗大道爬升跨过广深铁路，再接深圳东站站区。',
   links:[exit('广深铁路股道',320,1020),exit('布吉 · 深圳东站',514,1925)],historicalMeters:85,
   options:[
-   {label:'全程地下盾构',detail:'沿深层穿越铁路，站厅接驳绕行，施工占用更多机动金。',meters:245,fund:-4.4,rideSeconds:35,exits:[exit('草埔社区口',-170,115)]},
-   {label:'龙岗大道高架跨铁路',detail:'用高架跨越股道，把乘客送到布吉枢纽的铁路接驳侧。',meters:85,fund:4.2,rideSeconds:0,exits:[exit('布吉铁路接驳口',514,1820)]},
+   {label:'全程地下盾构 · 预留 6A',detail:'深层穿越铁路，站厅步行更长。一次投入换取日后 6A 大编组运能。',meters:245,fund:-5.6,rideSeconds:35,formation:{label:'6A',capacityFactor:1},exits:[exit('草埔社区口',-170,115)]},
+   {label:'龙岗大道高架跨铁路 · 6B',detail:'高架施工节省机动金。紧凑站台限定 6B，后续高峰单列运力少约两成。',meters:85,fund:2.8,rideSeconds:0,formation:{label:'6B',capacityFactor:.8},exits:[exit('布吉铁路接驳口',514,1820)]},
   ]},
  {id:'north',date:'2011-06-22',name:'深圳北站',record:'5号线',station:'深圳北站',layout:'concourse',
   brief:'让高铁站房上进下出。4 号线、5 号线和铁路客流在不同楼层分流。',
   links:[exit('高铁候车层',-130,115),exit('东广场',235,-60)],historicalMeters:70,
   options:[
-   {label:'站外广场步行',detail:'出地铁站后穿过东广场，再经铁路进站层安检。',meters:345,fund:2.8,rideSeconds:0,exits:[exit('广场地面口',235,-60)]},
-   {label:'高铁站房立体共构',detail:'站厅直连进出站层，电梯和扶梯消化跨层人流。',meters:38,fund:-.9,rideSeconds:0,exits:[exit('站房直达口',-130,115)]},
+   {label:'站外广场步行',detail:'出地铁站后穿过东广场，再经铁路进站层安检。',meters:345,fund:1.5,rideSeconds:0,exits:[exit('广场地面口',235,-60)]},
+   {label:'高铁站房立体共构',detail:'站厅直连进出站层，电梯和扶梯消化跨层人流。',meters:38,fund:-2.6,rideSeconds:0,exits:[exit('站房直达口',-130,115)]},
   ]},
  {id:'qianhai',date:'2016-06-28',name:'前海湾',record:'11号线',station:'前海湾',layout:'parallel',
   brief:'把 1 / 5 / 11 号线的站厅并排布置，留出机场快线转普线的客流带。',

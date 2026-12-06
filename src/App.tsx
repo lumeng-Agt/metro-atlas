@@ -15,7 +15,7 @@ export default function App(){
   if(disposed)return;setEngineering(engineering);const spatial=new SpatialContext(engineering);configureJourney(history,spatial);setStationNames(history.records.flatMap((r:HistoryData['records'][number])=>r.stations));
   useStore.getState().set({theme:localStorage.getItem('sz-atlas-theme')==='dark'?'dark':'light'});
   setData({history,engineering,spatial});
-  if(location.search.includes('resume')){if(localStorage.getItem('sz-last-mode')==='history')useJourney.getState().begin(true);else if(localStorage.getItem('sz-last-mode')==='sandbox')useJourney.getState().set({mode:'sandbox'});}
+  if(location.search.includes('resume')){if(localStorage.getItem('sz-last-mode')==='history')useJourney.getState().begin(true);else if(localStorage.getItem('sz-last-mode')==='future')useJourney.getState().enterFuture();else if(localStorage.getItem('sz-last-mode')==='sandbox')useJourney.getState().set({mode:'sandbox'});}
  }).catch(e=>setError(String(e)));return()=>{disposed=true;};},[]);
  useEffect(()=>{const fn=()=>{useCampaign.getState().set({menu:true});useJourney.getState().set({mode:'menu',drawer:'none'});};window.addEventListener('sz-root-menu',fn);return()=>window.removeEventListener('sz-root-menu',fn);},[]);
  if(error)return <div className="fatal"><h1>城市图集未能打开</h1><p>{error}</p></div>;

@@ -90,14 +90,14 @@ describe('v2.3 station stories and planning',()=>{
  });
  it('changes 215 m at Laojie to 18 m, changes Buji track cost and applies the North Station repair',()=>{
   const e=at('2011-06-28'),[laojie,buji]=chapterSites(e,history),north=all.find(s=>s.story.id==='north')!;
-  expect(siteOutcome(laojie,{option:0},spatial)).toMatchObject({meters:215,fund:1.5});
+  expect(siteOutcome(laojie,{option:0},spatial)).toMatchObject({meters:215,fund:.9});
   expect(siteOutcome(laojie,{option:1},spatial)).toMatchObject({meters:18});
   expect(siteOutcome(buji,{option:0},spatial).fund).toBeLessThan(siteOutcome(buji,{option:1},spatial).fund-8);
   expect(siteOutcome(north,{option:1},spatial).meters).toBeLessThan(50);
   jump(e.date);chooseActual();chooseActual();
   get().set({siteOption:0});get().confirm();get().set({siteOption:0});get().confirm();get().merge(true);
   expect(get().overrides[laojie.record.id].sites).toEqual({laojie:{option:0},'caopu-buji':{option:0}});
-  expect(get().fund).toBeCloseTo(9.1);
+  expect(get().fund).toBeCloseTo(3.8);
   const edited=journeyNetwork(history,e.date,true,get().overrides);
   const risks=transferRisks(history,e,edited,get().overrides,[]);
   expect(risks.map(r=>r.name)).toEqual(expect.arrayContaining(['老街','布吉']));
@@ -108,9 +108,9 @@ describe('v2.3 station stories and planning',()=>{
   const older=at('2004-12-28'),old=whitepaperComparison(history,older,spatial,{},[],12);
   expect(old).toMatchObject({people:0,minutes:0,fund:12,resolved:[]});
   const edit:Overrides={[laojie.record.id]:{recordId:laojie.record.id,sites:{[laojie.story.id]:{option:0},[buji.story.id]:{option:0}}}};
-  const current=whitepaperComparison(history,e,spatial,edit,[],9.1);
-  expect(current).toMatchObject({fund:9.1,baseFund:12});
-  expect(current.fundDelta).toBeCloseTo(-2.9);
+  const current=whitepaperComparison(history,e,spatial,edit,[],3.8);
+  expect(current).toMatchObject({fund:3.8,baseFund:8.5});
+  expect(current.fundDelta).toBeCloseTo(-4.7);
   expect(current.people).not.toBe(0);expect(current.minutes).toBeGreaterThan(0);
   expect(current.parallel.fastRate).toBeLessThan(current.baseline.fastRate);
   expect(current.summary).toContain('老街');

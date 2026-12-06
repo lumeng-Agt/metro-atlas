@@ -6,7 +6,9 @@ import {useStore} from '../store';
 import {availableRoutes,chosenCorridor,currentSite,decisionView,journeyPeak,liveOverrides,tourCorridor,useJourney} from './state';
 import {litFootprints} from '../buildingFootprints';
 import {WALK_RADIUS} from '../smartPreview';
-import {sketchPreview} from './sketch';
+import {probeStation,sketchPreview} from './sketch';
+import {futureNetwork,futureTrack} from './future';
+import {commuterTrip} from './commuterStories';
 import {corridorMetrics,drawnStations,smoothTrack,stationKey,type JourneyLine,type SpatialContext} from './model';
 import {constrainStation,hasPeak,isFinalNetwork,journeyNetwork,stationAnchors,stationMetrics} from './decisions';
 import {PEAK_CLOCK_RATE,servicePosition,startDispatch,stepDispatch,type DispatchPlan,type DispatchProgress} from './dispatch';
@@ -35,12 +37,20 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  container.append(hint,estimate);
  container.append(stationCanvas,canvas);
  const ctx=canvas.getContext('2d')!,stationCtx=stationCanvas.getContext('2d')!;
- for(const id of ['journey-network','journey-options','journey-lit','journey-sketch','journey-sketch-lit'])map.addSource(id,{type:'geojson',data:fc([])});
+ for(const id of ['journey-network','journey-options','journey-lit','journey-sketch','journey-sketch-lit','journey-story','journey-relief'])map.addSource(id,{type:'geojson',data:fc([])});
  map.addLayer({id:'journey-lit-fill',type:'fill-extrusion',source:'journey-lit',paint:{'fill-extrusion-color':'#e3b857','fill-extrusion-height':['get','height'],'fill-extrusion-opacity':.5}},'ghost-glow');
  map.addLayer({id:'journey-network-case',type:'line',source:'journey-network',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff9ed','line-width':7,'line-opacity':.85}});
  map.addLayer({id:'journey-network-line',type:'line',source:'journey-network',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','color'],'line-width':4,'line-opacity':.92}});
  map.addLayer({id:'journey-option-glow',type:'line',source:'journey-options',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','color'],'line-width':17,'line-opacity':.13}});
- map.addLayer({id:'journey-option-line',type:'line',source:'journey-options',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','color'],'line-width':['case',['get','solid'],5,3],'line-opacity':['case',['get','muted'],.48,.94],'line-dasharray':['case',['get','solid'],['literal',[1,0]],['literal',[2,1.25]]]}});
+ map.addLayer({id:'journey-option-line',type:'line',source:'journey-options',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','color'],'line-width':['case',['get','solid'],5,4],'line-opacity':['case',['get','muted'],.84,.98],'line-dasharray':['case',['get','solid'],['literal',[1,0]],['literal',[2,1.25]]]}});
+ map.addLayer({id:'journey-story-halo',type:'line',source:'journey-story',filter:['==','$type','LineString'],
+  paint:{'line-color':'#fff2cd','line-width':10,'line-opacity':.7}});
+ map.addLayer({id:'journey-story-route',type:'line',source:'journey-story',filter:['==','$type','LineString'],
+  paint:{'line-color':'#ad6334','line-width':3,'line-dasharray':[1.1,2.4]}});
+ map.addLayer({id:'journey-story-endpoints',type:'circle',source:'journey-story',filter:['==','$type','Point'],
+  paint:{'circle-color':'#ffe9a8','circle-radius':8,'circle-stroke-width':2.5,'circle-stroke-color':'#ad6334'}});
+ map.addLayer({id:'journey-relief-links',type:'line',source:'journey-relief',
+  paint:{'line-color':'#298f79','line-width':4,'line-dasharray':[2,1.6],'line-opacity':.9}});
  map.addLayer({id:'journey-sketch-lit',type:'fill-extrusion',source:'journey-sketch-lit',paint:{'fill-extrusion-color':'#ffce73','fill-extrusion-height':['get','height'],'fill-extrusion-base':['get','base'],'fill-extrusion-opacity':.79}},'ghost-glow');
  map.addLayer({id:'journey-walk-fill',type:'fill',source:'journey-sketch',filter:['==','kind','walk'],paint:{'fill-color':'#ffd578','fill-opacity':.11}});
  map.addLayer({id:'journey-walk-ring',type:'line',source:'journey-sketch',filter:['==','kind','walk'],paint:{'line-color':'#c38a35','line-width':2,'line-dasharray':[2,3]}});
@@ -63,6 +73,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  let pointer:Point|null=null,sketchPending=false,sketchAt=0,sketchActive=false;
  let rightDown:{x:number;y:number;moved:boolean}|undefined;
  let drawTargets:HistoryStation[]=[];
+ let lineCount=0;
  let network:JourneyLine[]=[],ghost:JourneyLine[]=[],screens:ScreenLine[]=[],stations:HistoryStation[]=[],nodes:ScreenStation[]=[],allNodes:ScreenStation[]=[],tourPath:ScreenPath|undefined,tourStops:ScreenStation[]=[],networkStations=0,rewritten=0;
  let dispatch:DispatchPlan|undefined,peak:DispatchProgress|undefined,dispatchTime=0,peakClock=0,peakScreens:{x:number;y:number}[]=[];
  let siteExits: {name:string;position:Point}[]=[];
@@ -70,6 +81,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  const passing=new Map<string,{delta:number;frame:number}>();
  let dragId:number|null=null,pending:Point|null=null,restorePan=false;
  let site:ReturnType<typeof currentSite>=null,anchors:ReturnType<typeof stationAnchors>=[],walk:ReturnType<typeof stationMetrics>|null=null;
+ let story:ReturnType<typeof commuterTrip>=null;
  let currentEpisode=useJourney.getState().episodes[0];
  let tourOffset=0, peakNames=new Set<string>();
  let tourLine:ReturnType<typeof tourCorridor>|null=null, pointerAnchor:Point|null=null;
@@ -93,8 +105,20 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  function rebuild(){
   const s=useJourney.getState(),e=currentEpisode=decisionView(s.episodes[s.index],s);
   if(!e)return;
+  if(s.mode==='future'&&s.future){
+   const grouped=futureNetwork(history,s.future);lineCount=grouped.length;
+   network=grouped.flatMap(l=>[l,...(l.branches??[]).map(branch=>({...l,...branch,loop:false}))]);
+   rewritten=Object.keys(s.future.inherited).length;
+   drawTargets=network.flatMap(l=>l.stations);
+   networkStations=new Set(drawTargets.map(st=>stationKey(st.name))).size;
+   data('journey-network',network.map(l=>feature('LineString',l.points,{color:l.color,key:l.key})));
+   ghost=[];routes=[];site=null;anchors=[];tourLine=null;story=null;
+   data('journey-story',[]);data('journey-lit',[]);rebuildFutureDraft();resetDispatch();
+   return;
+  }
   const menu=s.mode==='menu',opened=s.phase==='opened',date=menu?'2026-10-01':e.date;
   network=journeyNetwork(history,date,menu||opened,menu?{}:liveOverrides(s));
+  lineCount=network.length;
   rewritten=menu||s.historicalOnly?0:Object.values(s.overrides).filter(o=>history.records.some(r=>r.id===o.recordId&&(opened?r.date<=date:r.date<date))).length;
   ghost=!menu&&s.historicalOnly&&Object.keys(s.overrides).length?journeyNetwork(history,date,opened,s.overrides).filter((l,i)=>l.points.some((p,j)=>p[0]!==network[i].points[j]?.[0]||p[1]!==network[i].points[j]?.[1])):[];
   data('journey-network',network.map(l=>feature('LineString',l.points,{color:l.color,key:l.key})));
@@ -106,6 +130,9 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   anchors=site&&s.phase==='station'&&!site.story.options?stationAnchors(site,spatial):[];
   stationChanged(s.anchor);
   tourLine=s.phase==='tour'?tourCorridor(e,s):null;
+  story=!menu&&(opened||tourLine)?commuterTrip(history,e,spatial,tourLine?{...liveOverrides(s),...s.draft}:liveOverrides(s),
+   s.historicalOnly?[]:s.retrofits.filter(name=>!s.retrofitDates[name]||s.retrofitDates[name]<=e.date)):null;
+  data('journey-story',story?[feature('LineString',story.points,{}),...story.endpoints.map(p=>feature('Point',p,{}))]:[]);
   const options:Feature[]=ghost.map(l=>feature('LineString',l.points,{color:'#a185bd',solid:false}));
   const add=(c:typeof chosen,color:string,solid:boolean,muted=false)=>{for(const points of c.sections||[c.points])if(points.length>1)options.push(feature('LineString',smoothTrack(points),{color,solid,muted}));};
   if(!menu&&(!opened||e.kind!=='opening')){
@@ -153,10 +180,22 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   networkStations=new Set(network.flatMap(l=>l.stations.map(st=>stationKey(st.name)))).size;
   resetDispatch();
  }
+ function rebuildFutureDraft(){
+  const {futureDraft,drawing}=useJourney.getState();
+  stations=futureDraft?.stations??[];
+  const points=futureDraft&&stations.length>1?futureTrack(stations,futureDraft.loop):[];
+  data('journey-options',futureDraft?[
+   ...(points.length?[feature('LineString',points,{color:futureDraft.color,solid:false})]:[]),
+   ...(futureDraft.branches??[]).map(branch=>feature('LineString',futureTrack(branch),{color:futureDraft.color,solid:false})),
+  ]:[]);
+  if(!drawing)clearSketch();
+  dirty=true;sketchPending=!!pointer;refreshLabels();
+ }
  function resetDispatch(){
   const s=useJourney.getState();
   dispatch=s.mode==='history'&&s.phase==='opened'&&hasPeak(currentEpisode)?journeyPeak(currentEpisode,s,spatial,network):undefined;
   peak=dispatch?startDispatch(dispatch):undefined;
+  data('journey-relief',dispatch?.relief.map(link=>feature('LineString',[link.start,link.end],{from:link.from,to:link.to,fraction:link.fraction}))??[]);
   ui.service=peak;ui.dispatch=undefined;
   dispatchTime=peakClock=overtakes=0;
   passing.clear();
@@ -167,7 +206,8 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   peakNames=new Set(dispatch?.scenario.stations.map(b=>b.name));
   screens=network.map(line=>{
    const path=screenPath(line.points.map(p=>map.project(p)));
-   const all=line.stations.map((st,i)=>toScreen(st,line.color,path.lengths[i*12]));
+   const stops=line.loop?[...line.stations,line.stations[0]]:line.stations;
+   const all=stops.map((st,i)=>toScreen(st,line.color,path.lengths[i*12]));
    const times=[0];
    for(let i=1;i<all.length;i++)times.push(times[i-1]+distance(all[i-1].s.position,all[i].s.position)/275+.65);
    return {line,path,stations:all,times,cycle:times.at(-1)!+.65};
@@ -201,6 +241,16 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  function focus(){
   const s=useJourney.getState();cleanupCamera();
   const e=currentEpisode;
+  if(s.mode==='future'){
+   const positions=network.flatMap(line=>line.stations.map(st=>st.position));
+   if(positions.length){
+    const longitude=positions.map(p=>p[0]),latitude=positions.map(p=>p[1]);
+    const overview=map.cameraForBounds([[Math.min(...longitude),Math.min(...latitude)],[Math.max(...longitude),Math.max(...latitude)]],
+     {bearing:-12,padding:{top:105,bottom:160,left:100,right:100},maxZoom:11.25});
+    if(overview)map.flyTo({...overview,padding:{top:0,bottom:40,left:0,right:0},pitch:28,duration:reducedMotion()?0:650});
+   }
+   return;
+  }
   if(s.mode!=='history')return;
   if(s.phase==='station'&&site){
    if(site.story.layout==='viaduct'){
@@ -234,7 +284,16 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   const chapter=s.index!==p.index||s.mode!==p.mode||s.recordId!==p.recordId;
   const entry=s.phase!==p.phase;
   const layout=chapter||entry||s.siteIndex!==p.siteIndex;
-  if(layout||s.drawing!==p.drawing||s.choice!==p.choice||s.draw!==p.draw||s.draft!==p.draft||s.overrides!==p.overrides||s.historicalOnly!==p.historicalOnly){rebuild();}
+  if(!layout&&s.mode==='future'){
+   if(s.future!==p.future){rebuild();focus();}
+   else if(s.futureDraft!==p.futureDraft){
+    if(s.futureDraft?.stations!==p.futureDraft?.stations||s.futureDraft?.color!==p.futureDraft?.color||s.drawing!==p.drawing)rebuildFutureDraft();
+    if(s.futureDraft?.id!==p.futureDraft?.id&&s.futureDraft&&s.futureDraft.id!=='free'){
+     cleanupCamera();cleanupCamera=directCamera(map,{...currentEpisode,corridorPoints:[...s.futureDraft.stations,...(s.futureDraft.branches??[]).flat()].map(st=>st.position)},[]);
+    }
+    if(s.futureDraft?.replace!==p.futureDraft?.replace)sketchPending=!!pointer;
+   }
+  }else if(layout||s.drawing!==p.drawing||s.choice!==p.choice||s.draw!==p.draw||s.draft!==p.draft||s.overrides!==p.overrides||s.historicalOnly!==p.historicalOnly){rebuild();}
   if(layout){map.getCanvas().style.cursor='';endDrag();tourTime=s.tourIndex*TICK/Math.max(1,(tourLine?.stations.length||1)-1);lastStop=-1;ui.tour=undefined;audio.pause();focus();}
   if(s.drawing!==p.drawing){map.getCanvas().style.cursor=s.drawing?'crosshair':'';if(!s.drawing)clearSketch();}
   if(!layout&&(s.fleetOrders!==p.fleetOrders||s.retrofits!==p.retrofits||s.peakRun!==p.peakRun||s.tactics!==p.tactics||s.organization!==p.organization||s.headway!==p.headway)&&dispatch)resetDispatch();
@@ -248,8 +307,20 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   if(s.selected!==p.selected){dirty=true;refreshLabels();}
  });
  function click(e:MapMouseEvent){
-  const s=useJourney.getState();if(s.mode!=='history'||performance.now()<swallowClick)return;
+  const s=useJourney.getState();if(!['history','future'].includes(s.mode)||performance.now()<swallowClick)return;
   const p:Point=[e.lngLat.lng,e.lngLat.lat];
+  if(s.mode==='future'){
+   const draft=s.futureDraft;
+   if(!draft?.editing||!s.drawing)return;
+   const preview=sketchAtPosition(p,s);
+   if(preview.reason||draft.stations.length>=100&&draft.replace===null)return;
+   const stations=[...draft.stations];
+   const index=draft.replace??stations.length;
+   const station={id:'future-'+draft.key+'-'+index,name:preview.name,position:preview.position};
+   stations[index]=station;
+   s.editFuture({...draft,stations,replace:null});
+   return;
+  }
   if(s.drawing){
    const preview=sketchPreview(currentEpisode,p,s.draw,drawTargets,spatial);
    if(!preview.reason&&s.draw.length<100)s.set({draw:[...s.draw,preview.position],choice:'draw'});
@@ -277,11 +348,12 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   for(const l of screens)if(l.line.points.slice(1).some((b,i)=>pointSegment(p,l.line.points[i],b).distance<9*156543*Math.cos(p[1]*Math.PI/180)/Math.pow(2,map.getZoom()))){s.set({line:l.line.key,drawer:'growth'});break;}
  }
  function hover(e:MapMouseEvent){
-  const s=useJourney.getState();if(s.mode!=='history'||s.phase==='tour')return;
+  const s=useJourney.getState();if(s.mode!=='future'&&(s.mode!=='history'||s.phase==='tour'))return;
   if(s.drawing){
    pointer=[e.point.x,e.point.y];
    sketchPending=true;return;
   }
+  if(s.mode==='future')return;
   if(s.phase==='station'){
    const marker=ui.stationMarker;
    map.getCanvas().style.cursor=!site?.story.options&&marker&&Math.hypot(e.point.x-marker.x,e.point.y-marker.y)<28?'grab':'';
@@ -299,7 +371,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
  function down(e:PointerEvent){
   const s=useJourney.getState(), marker=ui.stationMarker;
   if(e.button===2&&s.drawing)rightDown={x:e.clientX,y:e.clientY,moved:false};
-  if(e.button!==0||s.phase!=='station'||!marker||site?.story.options)return;
+  if(e.button!==0||s.mode!=='history'||s.phase!=='station'||!marker||site?.story.options)return;
   const bounds=container.getBoundingClientRect();
   if(Math.hypot(e.clientX-bounds.left-marker.x,e.clientY-bounds.top-marker.y)>29)return;
   e.preventDefault();e.stopImmediatePropagation();
@@ -316,7 +388,10 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   if(e.pointerId===dragId)endDrag();
   if(!rightDown)return;
   const s=useJourney.getState();
-  if(e.type==='pointerup'&&e.button===2&&s.drawing&&!rightDown.moved&&Math.hypot(e.clientX-rightDown.x,e.clientY-rightDown.y)<5)s.set({draw:s.draw.slice(0,-1)});
+  if(e.type==='pointerup'&&e.button===2&&s.drawing&&!rightDown.moved&&Math.hypot(e.clientX-rightDown.x,e.clientY-rightDown.y)<5){
+   if(s.mode==='future'&&s.futureDraft?.id==='free')s.editFuture({...s.futureDraft,stations:s.futureDraft.stations.slice(0,-1)});
+   if(s.mode==='history')s.set({draw:s.draw.slice(0,-1)});
+  }
   rightDown=undefined;
  }
  const noMenu=(e:MouseEvent)=>{if(useJourney.getState().drawing)e.preventDefault();};
@@ -326,10 +401,17 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   data('journey-sketch',[]);data('journey-sketch-lit',[]);
   hint.hidden=true;estimate.hidden=true;sketchActive=false;ui.sketch=undefined;
  }
+ function sketchAtPosition(point:Point,s:ReturnType<typeof useJourney.getState>){
+  const draft=s.futureDraft;
+  if(s.mode!=='future'||!draft)return sketchPreview(currentEpisode,point,s.draw,drawTargets,spatial);
+  const occupied=draft.stations.filter((_,i)=>i!==draft.replace);
+  return probeStation(point,occupied.map(st=>st.position),drawTargets,occupied,spatial,
+   draft.stations[draft.replace===null?draft.stations.length-1:draft.replace-1]?.position);
+ }
  function paintSketch(s:ReturnType<typeof useJourney.getState>){
   if(!s.drawing||!pointer)return;
   const {lng,lat}=map.unproject(pointer);
-  const v=sketchPreview(currentEpisode,[lng,lat],s.draw,drawTargets,spatial);
+  const v=sketchAtPosition([lng,lat],s);
   const color=v.reason?'#b47065':v.target?'#349669':'#bb883d';
   const features=[feature('Polygon',[v.platform],{kind:'station',color})];
   if(!v.reason){
@@ -391,6 +473,12 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
    if(st.x<15||st.y<85||st.x>w-15||st.y>h-140)continue;
    stationCtx.globalAlpha=st.selected?1:.68;circle(st.x,st.y,st.selected?4.3:3.2,paper,st.color,2,stationCtx);
   }
+  if(story){
+   for(const [index,point] of story.endpoints.entries()){
+    const p=map.project(point);
+    label(index===0?'出发 · '+story.from:'到达 · '+story.to,p.x,p.y-13,dark,12,stationCtx);
+   }
+  }
   stationCtx.globalAlpha=1;
  }
  function draw(now:number){
@@ -422,7 +510,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
   const drawTrain=(l:ScreenLine,d:number,direction:number,express=false,lane=0)=>{
    const p=samplePath(l.path,d);
    if(p.x< -100||p.x>w+100||p.y< -100||p.y>h+100)return;
-   cars+=paintTrain(ctx,l.path,d,direction,l.line.color,zoom,false,express,lane);drawn++;
+   cars+=paintTrain(ctx,l.path,d,direction,l.line.color,zoom,s.mode==='future',express,lane);drawn++;
    if(express)expressCount++;
   };
   for(const l of screens){
@@ -455,7 +543,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
     drawTrain(l,pointOn(l,k-1,k,Math.max(0,Math.min(1,elapsed/Math.max(.01,travel)))),direction);
    }
   }
-  if(s.phase==='station'&&site&&pointerAnchor&&walk){
+  if(s.mode==='history'&&s.phase==='station'&&site&&pointerAnchor&&walk){
    ui.stationMarker=map.project(pointerAnchor);
    paintSiteDiagram(ctx,map,site,pointerAnchor,walk,siteExits,anchors,s.siteOption,paper,
     (text,x,y,size)=>label(text,x,y,dark,size));
@@ -492,6 +580,10 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
    }
    const scenario=dispatch.scenario;
    for(const [i,p] of peakScreens.entries()){
+    if(peak.elapsed>=dispatch.wave.start&&peak.elapsed<dispatch.wave.end&&dispatch.wave.stations.includes(i)){
+     const pulse=(dispatchTime%48)/48;
+     ctx.globalAlpha=(1-pulse)*.7;circle(p.x,p.y,29+pulse*40,'#e4aa6520','#d88943',2);ctx.globalAlpha=1;
+    }
     const q=peak.queues[i],good=q===0,color=good?'#4ebfa1':'#d06749',station=scenario.stations[i];
     const wave=(dispatchTime-peak.lastBoarded[i])/59;
     if(wave>=0&&wave<1){ctx.globalAlpha=1-wave;circle(p.x,p.y,19+wave*45,'#85dbb335','#61ca9f',3);ctx.globalAlpha=1;}
@@ -502,7 +594,7 @@ export function attachJourney(map:MLMap,history:HistoryData,spatial:SpatialConte
    }
    if(probe)ui.dispatch={stations:peakScreens.map((p,i)=>({...p,name:scenario.stations[i].name})),express:expressCount,overtakes,arrivals:peak.arrivalCount};
   }
-  ui.network={lines:network.length,stations:networkStations,trains,carriages:trains*4,rewritten};
+  ui.network={lines:lineCount,stations:networkStations,trains,carriages:trains*4,rewritten};
   const cpu=performance.now()-start;
   ui.render={cpu,drawnTrains:drawn,drawnCars:cars,frames:++drawnFrames};
   if(probe){

@@ -172,3 +172,38 @@
 .planning-review{margin:10px 0;color:var(--ink);font-size:12px;line-height:1.5}
 .whitepaper-card footer small{font-size:10px;color:var(--muted-ink)}
 @media(prefers-reduced-motion:reduce){.phase-capsules>span,.phase-capsules>button{transition:none}}
+
+/* City stories and the future stage use the same atlas surfaces as the timeline. */
+.commuter-card{position:absolute;right:26px;top:105px;bottom:auto;left:auto;height:max-content;z-index:7;width:min(295px,26vw);padding:10px 13px;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 5px 22px #55452f19;font-size:12px}
+.commuter-card small{color:var(--green);font-size:11px;font-weight:750}
+.commuter-card p{margin:3px 0 6px;color:var(--muted-ink);line-height:1.45}
+.commuter-card>div{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.commuter-card strong{margin-left:auto;color:var(--green);font-size:11px}
+.era-wave,.peak-synergy{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.2}
+.era-wave{color:var(--ink);background:color-mix(in srgb,var(--paper) 78%,#d9a157);border-left:2px solid #b97e38;padding:4px 7px;border-radius:4px}
+.era-wave span{color:var(--muted-ink)}
+.peak-synergy{font-weight:650;color:var(--green)}
+.peak-synergy [data-testid="formation-warning"]{color:var(--ink);border-bottom:1px solid #c98d57}
+.future-resume{margin-top:16px}
+.future-heading{display:flex;align-items:center;color:var(--green)}
+.future-heading h1{font-size:18px;line-height:1.2;margin:0;color:var(--ink)}
+.future-heading p{font-size:12px;line-height:1.35;margin:4px 0 0}
+.journey-tools>.future-back{width:auto;padding:0 8px;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.future-stage{width:min(990px,calc(100vw - 50px));min-height:100px;padding:12px 17px;gap:16px;align-items:center}
+.future-actions,.future-work,.future-build{display:grid;gap:6px;text-align:left}
+.future-actions{flex:0 0 218px}
+.future-actions label,.future-fields label{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:650}
+.future-actions label{display:grid;gap:4px}
+.future-stage select,.future-fields input{border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);padding:4px 6px;max-width:100%;min-height:30px}
+.future-fields input:not([type=color]){width:124px}
+.future-fields input[type=color]{width:38px;padding:3px}
+.future-fields,.future-edit,.future-build>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.future-work{flex:1;min-width:240px}
+.future-edit small,.future-build output{font-size:11px;color:var(--muted-ink)}
+.future-build{min-width:222px}
+.future-build .journey-primary{min-height:36px;font-size:12px;white-space:nowrap}
+.future-build [role=alert]{font-size:11px;color:var(--ink);font-weight:650;max-width:260px}
+.future-notice{color:var(--green);font-size:13px}
+.future-cancel{padding:6px}
+
+.dispatch-stage:has(.era-wave){width:min(1100px,calc(100vw - 50px));gap:14px}

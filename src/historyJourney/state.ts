@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import {buildFuture,FUTURE_KEY,readFuture,startFuture,type FutureDraft,type FutureSave} from './future';
 import type {HistoryData,HistoryStation,Point} from '../types';
 import {blindOptions,chapters,corridorMetrics,corridorVerdict,corridors,drawnCorridor,episodeView,isBattle,isOpen,lineKey,referenceCorridor,stationKey,visibleChapters,type ChapterView,type Corridor,type Episode,type SpatialContext} from './model';
 import {canMerge,hasPeak,isFinalNetwork,journeyNetwork,peakScenario,phaseRecord,chapterSites,corridorRecords,reinforceLandmark,siteOutcome,stationSite,TRAIN_COST,RETROFIT_COST,STARTING_RESERVE,transferRisks,whitepapers,type Organization,type Overrides,type PeakProgress,type TransferRisk} from './decisions';
@@ -40,7 +41,15 @@ export interface JourneySave {
  retrofitDates?:Record<string,string>;
 }
 interface JourneyState {
- mode:'menu'|'history'|'sandbox';
+ mode:'menu'|'history'|'sandbox'|'future';
+ future:FutureSave|null;
+ futureDraft:FutureDraft|null;
+ futureError:string;
+ futureNotice:string;
+ enterFuture:()=>void;
+ backToHistory:()=>void;
+ editFuture:(draft:FutureDraft|null)=>void;
+ commissionFuture:()=>void;
  view:ChapterView;
  planning:boolean;
  fund:number;
@@ -122,7 +131,9 @@ function cleanOverrides(value:Overrides|undefined,plans=false):Overrides {
    const story=siteStoryById.get(id);
    return story?.record===lineKey(r)&&story.date===r.date&&choice&&(story.options?choice.option===0||choice.option===1:validPoint(choice.position));
   }));
-  if(station||stations||Object.keys(sites).length)edits[id]={recordId:id,stations,station,sites};
+  const speed=Number.isFinite(v.speed)&&v.speed!>=500&&v.speed!<=1500?v.speed:undefined;
+  const dwell=Number.isFinite(v.dwell)&&v.dwell!>=0&&v.dwell!<=2?v.dwell:undefined;
+  if(station||stations||Object.keys(sites).length)edits[id]={recordId:id,stations,station,sites,speed,dwell};
  }
  return edits;
 }
@@ -178,7 +189,7 @@ export function tourCorridor(e:Episode,s:Pick<JourneyState,'choice'|'draw'|'anch
  const record=phaseRecord(e),edit=s.draft[record.id];
  const c=chosenCorridor(e,s);
  const stations=(edit?.stations??c.stations).map(st=>st.name===edit?.station?.name?{...st,position:edit.station.position}:st);
- return {...c,stations,points:stations.map(st=>st.position),sections:undefined};
+ return {...c,stations,points:stations.map(st=>st.position),speed:edit?.speed??c.speed,dwell:edit?.dwell??c.dwell,sections:undefined};
 }
 function initial(e:Episode) {
  return {phase:(isFinalNetwork(e)?'opened':'corridor') as JourneyPhase,choice:(e.archetype==='blind_corridor'?availableRoutes(e)[0].id:'actual') as Choice};
@@ -196,10 +207,22 @@ function afterCorridors(e:Episode,s:JourneyState,draft:Overrides,routeDone:strin
 function routeDraft(e:Episode,s:JourneyState){
  const r=phaseRecord(e);
  if(s.choice==='actual')return s.draft;
- let stations=chosenCorridor(e,s).stations;
+ const route=chosenCorridor(e,s);
+ let stations=route.stations;
  for(const site of chapterSites(e,history,liveOverrides(s)).filter(site=>site.record.id===r.id))stations=reinforceLandmark(stations,site);
- return {...s.draft,[r.id]:{recordId:r.id,stations}};
+ return {...s.draft,[r.id]:{recordId:r.id,stations,speed:route.speed??(route.express?900:620),dwell:route.dwell??.65}};
 }
+export function canAffordSite(s:JourneyState,site:NonNullable<ReturnType<typeof currentSite>>,context:SpatialContext){
+ const outcome=siteOutcome(site,{option:s.siteOption,position:s.anchor??undefined},context);
+ const sites=chapterSites(s.episodes[s.index],history,s.draft);
+ let reserve=s.fund;
+ for(const earlier of sites.slice(0,s.siteIndex)){
+  const choice=s.draft[earlier.record.id]?.sites?.[earlier.story.id];
+  if(choice)reserve+=siteOutcome(earlier,choice,context).fund-(s.budgetLog[siteKey(earlier.record.id,earlier.story.id)]?.amount??0);
+ }
+ return reserve+outcome.fund-(s.budgetLog[siteKey(site.record.id,site.story.id)]?.amount??0)>=-.001;
+}
+
 function cash(s:JourneyState,date:string,id:string,amount:number,replace=false){
  const old=s.budgetLog[id];
  const unit=replace?(old?.amount??0):0;
@@ -207,8 +230,38 @@ function cash(s:JourneyState,date:string,id:string,amount:number,replace=false){
  return {fund,budgetLog:{...s.budgetLog,[id]:{date,amount:Math.round((unit+fund-s.fund)*10)/10}}};
 }
 export const useJourney=create<JourneyState>((set,get)=>({
- ...emptyStrategy,...emptyStage,view:'campaign',planning:false,peakRun:0,mode:'menu',episodes:[],index:0,recordId:null,phase:'corridor',choice:'actual',draw:[],drawing:false,anchor:null,dragging:false,selected:null,hovered:null,
+ ...emptyStrategy,...emptyStage,future:null,futureDraft:null,futureError:'',futureNotice:'',view:'campaign',planning:false,peakRun:0,mode:'menu',episodes:[],index:0,recordId:null,phase:'corridor',choice:'actual',draw:[],drawing:false,anchor:null,dragging:false,selected:null,hovered:null,
  headway:120,organization:'local',speed:1,tourIndex:0,tourJump:0,tourPaused:false,drawer:'none',line:'1号线',completed:[],grades:{},overrides:{},historicalOnly:false,whitepaper:false,subtitle:'',audio:false,set,
+ enterFuture:()=>{
+  const s=get(),progress=s.mode==='history'?s:readJourney(s.episodes);
+  const completed=progress?.completed.some(id=>s.episodes.some(e=>e.id===id&&isFinalNetwork(e)));
+  if(!s.future&&!completed)return;
+  const future=s.future??startFuture(progress!.overrides,progress!.fund??STARTING_RESERVE,progress!.retrofits);
+  try{
+   localStorage.setItem(FUTURE_KEY,JSON.stringify(future));
+   localStorage.setItem('sz-last-mode','future');
+  }catch{set({futureError:'本机存储空间不足，暂时无法保存续建进度。'});return;}
+  set({mode:'future',future,futureDraft:null,futureError:'',futureNotice:'',drawer:'none',whitepaper:false,drawing:false,selected:null,hovered:null,subtitle:'',dispatchLine:null,speed:1});
+ },
+ backToHistory:()=>{
+  const s=get(),save=readJourney(s.episodes);
+  set({futureDraft:null,futureError:'',futureNotice:'',drawing:false});
+  if(save&&save.episodeId===s.episodes[s.index].id&&save.phase===s.phase)set({mode:'history',drawer:'none'});
+  else if(save)s.begin(true);else s.jump(s.episodes.findIndex(isFinalNetwork));
+  localStorage.setItem('sz-last-mode','history');
+ },
+ editFuture:draft=>set({futureDraft:draft,futureError:'',drawing:Boolean(draft?.editing)}),
+ commissionFuture:()=>{
+  const s=get();
+  if(s.mode!=='future'||!s.future||!s.futureDraft||!spatial)return;
+  const result=buildFuture(s.future,s.futureDraft,history,spatial);
+  if('error' in result){set({futureError:result.error});return;}
+  try{localStorage.setItem(FUTURE_KEY,JSON.stringify(result.save));}catch{
+   set({futureError:'本机存储空间不足，线路尚未通车。清理空间后可重试。'});return;
+  }
+  set({future:result.save,futureDraft:null,drawing:false,futureError:'',
+   futureNotice:result.line.key+'已通车 · 新增覆盖 '+(result.estimate.people/10000).toFixed(1)+' 万人'});
+ },
  setView:view=>set({view,hovered:null}),
  selectTactic:(line,settings)=>{
   const s=get(),previous=s.tactics[line]??{mode:s.organization,headway:s.headway};
@@ -229,7 +282,7 @@ export const useJourney=create<JourneyState>((set,get)=>({
  awardPeak:()=>{
   const s=get(),e=s.episodes[s.index],id=rewardKey(e);
   if(s.phase!=='opened'||!hasPeak(e)||s.settlements.includes(id))return;
-  set({...cash(s,e.date,id,2.4),settlements:[...s.settlements,id]});
+  set({...cash(s,e.date,id,1.2),settlements:[...s.settlements,id]});
  },
  fastForward:()=>{
   const s=get(),e=s.episodes[s.index];
@@ -295,6 +348,7 @@ export const useJourney=create<JourneyState>((set,get)=>({
   }else if(s.phase==='station'){
    const site=currentSite(e,s);
    if(!site||!s.anchor)return;
+   if(spatial&&site.story.options&&!canAffordSite(s,site,spatial))return;
    const id=site.record.id,edit=s.draft[id],changed=site.station.position.some((v,i)=>v!==s.anchor![i]);
    const choice=site.story.options?{option:s.siteOption}:{position:s.anchor};
    const draft={...s.draft};
@@ -325,7 +379,7 @@ export const useJourney=create<JourneyState>((set,get)=>({
     if(edit?.stations||previous?.stations){
      const view=episodeView(chapter,record.id),actual=referenceCorridor(view);
      const cost=edit?.stations?(corridorMetrics(actual,spatial).cost-corridorMetrics({...actual,stations:edit.stations,points:edit.stations.map(st=>st.position),sections:undefined},spatial).cost)*.035:0;
-     settle(routeKey(record.id),cost);
+     settle(routeKey(record.id),Math.max(-1.5,Math.min(1.5,cost)));
     }
     for(const site of sites.filter(site=>site.record.id===record.id)){
      const choice=edit?.sites?.[site.story.id];
@@ -350,12 +404,12 @@ export function journeyRisks(e:Episode,s:Pick<JourneyState,'historicalOnly'|'ove
 export function journeyPeak(e:Episode,s:JourneyState,context:SpatialContext,network:ReturnType<typeof journeyNetwork>){
  const risks=journeyRisks(e,s,network);
  const scenario=peakScenario(e,network,context,0,risks);
- return compileDispatch(scenario,network,e,s.tactics,{mode:s.organization,headway:s.headway},s.fleetOrders);
+ return compileDispatch(scenario,network,e,s.tactics,{mode:s.organization,headway:s.headway},s.fleetOrders,liveOverrides(s));
 }
 
 export function configureJourney(h:HistoryData,context?:SpatialContext){
  history=h;spatial=context;
- if(!useJourney.getState().episodes.length)useJourney.setState({episodes:chapters(h)});
+ if(!useJourney.getState().episodes.length)useJourney.setState({episodes:chapters(h),future:readFuture(h)});
 }
 useJourney.subscribe((s,p)=>{
  if(s.mode!=='history'||!s.episodes.length||s.dragging)return;
