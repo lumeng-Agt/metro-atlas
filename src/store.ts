@@ -1,16 +1,16 @@
-import {stationPreview} from './smartPreview';
+import {segmentControl,stationPreview} from './smartPreview';
 import {HOTSPOTS} from './cityData';
 import {connectMagnet,magneticStation} from './intuitive';
 import {create} from 'zustand';
 import type {Blueprint,Formation,Point,Selection,Tool,Method,Trackwork,Line} from './types';
 import {blank,uid,makeStation,nearbyStationName,midpoint,validateBlueprint,defaultExits,stationPolygon,distance,depotSite,snapRoad} from './engine';
 interface State {
- preferNewLine:boolean;cityColors:boolean;blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];passageStart:string|null;
+ buildMethod:Method;preferNewLine:boolean;cityColors:boolean;blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];passageStart:string|null;
  edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:()=>void;extendLine:(line:Line,stationId:string)=>void;addStation:(p:Point)=>void;withdraw:()=>void;cancelBuild:()=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
 }
 function restore(){try{return validateBlueprint(JSON.parse(localStorage.getItem('sz-blueprint-v1')||'null'));}catch{return blank();}}
 export const useStore=create<State>((set,get)=>({
- preferNewLine:false,cityColors:true,blueprint:restore(),past:[],future:[],tool:'select',activeLine:null,selection:null,xray:false,theme:'dark',ghost:true,year:2026,formation:'6A',color:'#72efd0',notice:'从一条线路开始，连接这座城市。',depotDraft:[],passageStart:null,
+ buildMethod:'auto',preferNewLine:false,cityColors:true,blueprint:restore(),past:[],future:[],tool:'select',activeLine:null,selection:null,xray:false,theme:'dark',ghost:true,year:2026,formation:'6A',color:'#72efd0',notice:'从一条线路开始，连接这座城市。',depotDraft:[],passageStart:null,
  set:p=>set(p),
  edit:fn=>{const s=get(),b=structuredClone(s.blueprint);fn(b);set({blueprint:b,past:[...s.past.slice(-79),s.blueprint],future:[]});},
  undo:()=>{const s=get();if(s.past.length){const target=s.past.at(-1)!,exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:s.past.slice(0,-1),future:[s.blueprint,...s.future],activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已撤销上一步'});}},
@@ -18,11 +18,11 @@ export const useStore=create<State>((set,get)=>({
  extendLine:(line,stationId)=>{if(window.__SZ_CAMPAIGN?.state().opening)return;window.dispatchEvent?.(new Event('sz-plan-before-build'));const s=get(),end=line.stations.find(st=>st.id===stationId);if(!end||![line.stations[0].id,line.stations.at(-1)!.id].includes(stationId))return;const id=uid();s.edit(b=>b.lines.push({id,name:line.name+' · 延伸段',color:line.color,formation:line.formation,extension:{lineId:line.id,stationId,prepend:stationId===line.stations[0].id},stations:[{...structuredClone(end),id:uid()}],segments:[]}));set({activeLine:id,tool:'build',selection:null,xray:false,notice:'延伸 '+line.name+' · 竣工后贯通原线运营'});},
  newLine:()=>{if(window.__SZ_CAMPAIGN?.state().opening)return;window.dispatchEvent?.(new Event('sz-plan-before-build'));const s=get(),id=uid();s.edit(b=>b.lines.push({id,name:`蓝图 ${String(b.lines.length+1).padStart(2,'0')} 号线`,color:s.color,formation:s.formation,stations:[],segments:[]}));set({activeLine:id,tool:'build',selection:null,xray:false,notice:'移动鼠标照亮楼群 · 点击落站 · 底部一键建成通车'});},
  addStation:p=>{const s=get();if(window.__SZ_CAMPAIGN?.state().opening)return;if(!s.activeLine){if(s.tool==='build'){s.newLine();get().addStation(p);}return;}const g=window.__SZ_CAMPAIGN?.state(),active=s.blueprint.lines.find(l=>l.id===s.activeLine);if(!active)return;
- const v=stationPreview({...s.blueprint,lines:[...(g?.game?.network.lines||[]),...s.blueprint.lines]},p,active,active.formation,g?.game?.year||s.year,s.preferNewLine);
+ const v=stationPreview({...s.blueprint,lines:[...(g?.game?.network.lines||[]),...s.blueprint.lines]},p,active,active.formation,g?.game?.year||s.year,s.preferNewLine,s.buildMethod,!!g?.game?.mandates||!!g?.game?.infinite);
  if(v.extension&&g?.game?.network.lines.some(l=>l.id===v.extension!.line.id)){s.edit(b=>{b.lines=b.lines.filter(l=>l.id!==active.id);});get().extendLine(v.extension.line,v.extension.station.id);return;}
  if(v.reason){set({notice:v.reason});return;}let name='';s.edit(b=>{const l=b.lines.find(l=>l.id===s.activeLine)!,station=v.station;
  if(v.target)connectMagnet(b,station,v.target);name=station.name;
- const last=l.stations.at(-1);if(last){if(l.stations.length>1)last.trackwork='none';l.segments.push({id:uid(),from:last.id,to:station.id,control:snapRoad(midpoint(last.position,station.position)).point,method:'auto'});}l.stations.push(station);});
+ const last=l.stations.at(-1);if(last){if(l.stations.length>1)last.trackwork='none';l.segments.push({id:uid(),from:last.id,to:station.id,control:segmentControl(last.position,station.position),method:s.buildMethod});}l.stations.push(station);});
  window.dispatchEvent?.(new CustomEvent('sz-station-placed',{detail:v.position}));set({notice:v.target?`${name} · 共站换乘已自动连通站内通道`:`${name} 已落位 · 继续落站，或点击底部「✓ 建成通车」`});},
  withdraw:()=>{const s=get(),line=s.blueprint.lines.find(l=>l.id===s.activeLine);if(!line||line.stations.length<=(line.extension?1:0))return;s.edit(b=>{const l=b.lines.find(l=>l.id===s.activeLine)!,st=l.stations.pop()!;l.segments.pop();if(l.stations.length)l.stations.at(-1)!.trackwork='double';b.passages=b.passages.filter(p=>p.from!==st.id&&p.to!==st.id);b.depots.forEach(d=>{if(d.connection?.stationId===st.id)delete d.connection;});});set({notice:'已撤回上一站'});},
  cancelBuild:()=>{const s=get(),line=s.blueprint.lines.find(l=>l.id===s.activeLine);if(line)s.edit(b=>{const ids=new Set(line.stations.map(st=>st.id));b.lines=b.lines.filter(l=>l.id!==line.id);b.passages=b.passages.filter(p=>!ids.has(p.from)&&!ids.has(p.to||''));b.depots.forEach(d=>{if(d.connection&&ids.has(d.connection.stationId))delete d.connection;});});set({tool:'select',activeLine:null,selection:null,notice:'已取消本次建线'});},

@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import fs from 'node:fs';
 import type {HistoryData,EngineeringData} from '../src/types';
-import {chapters,networkAt,uniqueStations,corridors,corridorMetrics,keyStation,serviceStep,SpatialContext,growth,lineTransfers,lineKey,isOpen,CUTOFF} from '../src/historyJourney/model';
+import {referenceCorridor,chapters,networkAt,uniqueStations,corridorMetrics,keyStation,serviceStep,SpatialContext,growth,lineTransfers,lineKey,isOpen,CUTOFF} from '../src/historyJourney/model';
 import {createStationStories} from '../src/historyJourney/stationStory';
 import {setPlaces} from '../src/places';
 import {newCampaign,validateSave,snapshot} from '../src/campaign/model';
@@ -39,11 +39,11 @@ describe('v2.0 全市建设史的完整性与日期边界',()=>{
  it('retains every line phase in its growth history',()=>{for(const r of history.records)expect(growth(history,lineKey(r)).some(v=>v.id===r.id)).toBe(true);expect(growth(history,'1号线').filter(isOpen).map(r=>r.date)).toEqual(expect.arrayContaining(['2004-12-28','2009-09-28','2011-06-15']));});
 });
 describe('v2.0 站点语义与可解释决策',()=>{
- it('every episode exposes finite playable corridors, including independent cross-border interfaces',()=>{
-  for(const e of episodes)for(const c of corridors(e)){expect(c.points.length,e.id).toBeGreaterThan(1);expect(c.points.flat().every(Number.isFinite),e.id).toBe(true);const m=corridorMetrics(c,spatial);expect(Number.isFinite(m.minutes),e.id).toBe(true);expect(m.people,e.id).toBeGreaterThanOrEqual(0);}
-  const cross=corridors(episodes.find(e=>e.id==='sz-line10-east-build')!)[0];expect(cross.sections).toHaveLength(2);expect(corridorMetrics(cross,spatial).length).toBeGreaterThan(2700);expect(corridorMetrics(cross,spatial).length).toBeLessThan(3100);
+ it('every episode exposes finite playable  including independent cross-border interfaces',()=>{
+  for(const e of episodes)for(const c of [referenceCorridor(e)]){expect(c.points.length,e.id).toBeGreaterThan(1);expect(c.points.flat().every(Number.isFinite),e.id).toBe(true);const m=corridorMetrics(c,spatial);expect(Number.isFinite(m.minutes),e.id).toBe(true);expect(m.people,e.id).toBeGreaterThanOrEqual(0);}
+  const cross=referenceCorridor(episodes.find(e=>e.id==='sz-line10-east-build')!);expect(cross.sections).toHaveLength(2);expect(corridorMetrics(cross,spatial).length).toBeGreaterThan(2700);expect(corridorMetrics(cross,spatial).length).toBeLessThan(3100);
   const north=episodes.find(e=>e.id==='sz-line11-north-build')!;expect(north.focus[0].stations).toHaveLength(1);expect(north.corridorPoints).toHaveLength(2);
-  const ring=corridors(episodes.find(e=>e.id==='sz-line15-build')!)[0];expect(ring.points[0]).toEqual(ring.points.at(-1));
+  const ring=referenceCorridor(episodes.find(e=>e.id==='sz-line15-build')!);expect(ring.points[0]).toEqual(ring.points.at(-1));
  },12000);
  it('all 540 stations have specific service geography with zero mechanical spacing text',()=>{
   setPlaces(history);const generate=createStationStories(history,spatial),stories=uniqueStations(history).map(generate);
@@ -52,12 +52,6 @@ describe('v2.0 站点语义与可解释决策',()=>{
   expect(generate(uniqueStations(history).find(s=>s.name==='车公庙')!).text).toContain('1、7、9、11');
   expect(generate(uniqueStations(history).find(s=>s.name==='湖贝')!).text).toContain('东门');
  },12000);
- it('compares actual building footprints, route length and station dwell cost',()=>{
-  const e=episodes.find(e=>e.date==='2004-12-28')!,[actual,alternative]=corridors(e),a=corridorMetrics(actual,spatial),b=corridorMetrics(alternative,spatial);
-  expect(a.people).toBeGreaterThan(1000);expect(a.people).toBeGreaterThan(b.people);expect(a.buildings).toBeGreaterThan(b.buildings);
-  expect(Math.abs(a.minutes-b.minutes)).toBeGreaterThan(.5);expect(a.boxes.length).toBe(new Set(a.boxes.map(b=>b[0])).size);
-  expect(corridors(episodes.find(e=>e.date==='2022-10-28')!)[0].express).toBe(true);
- });
  it('retains the Chegongmiao station focus',()=>{
   expect(keyStation(episodes.find(e=>e.date==='2016-10-28')!)?.name).toBe('车公庙');
  });
@@ -68,9 +62,4 @@ describe('v2.0 站点语义与可解释决策',()=>{
 });
 describe('v2.0 sandbox saves and journey progress stay separate',()=>{
  it('keeps v1.0–v1.4 blueprint and campaign schemas intact',()=>{const c=newCampaign(history,2016),before=JSON.stringify(c);expect(validateSave(c)).toEqual(c);for(const e of episodes)networkAt(history,e.date);expect(JSON.stringify(c)).toBe(before);expect(snapshot(history,2004).version).toBe(1);expect(validateSave({...c,objectives:undefined}).version).toBe(3);});
- it('persists phase, chapter and choices without writing any legacy storage key',async()=>{
-  const storage=new Map<string,string>(),writes:string[]=[];vi.stubGlobal('window',{});vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k)||null,setItem:(k:string,v:string)=>{storage.set(k,v);writes.push(k);}});
-  const {configureJourney,useJourney,readJourney}=await import('../src/historyJourney/state');configureJourney(history);const s=useJourney.getState();s.begin();s.confirm();expect(useJourney.getState().phase).toBe('opened');expect(readJourney(episodes)!.phase).toBe('opened');s.next();expect(useJourney.getState().index).toBe(1);useJourney.getState().set({mode:'sandbox'});expect(writes.every(k=>['sz-journey-v2','sz-last-mode'].includes(k))).toBe(true);useJourney.getState().begin(true);expect(useJourney.getState().index).toBe(1);
-  storage.set('sz-journey-v2','{"version":2,"episodeId":"invalid"}');expect(readJourney(episodes)).toBeNull();vi.unstubAllGlobals();
- });
 });

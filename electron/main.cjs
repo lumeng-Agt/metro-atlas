@@ -27,7 +27,7 @@ app.whenReady().then(()=>{
     if(url.host!=='app'||!target.startsWith(root+path.sep))return new Response('Forbidden',{status:403});
     return net.fetch(pathToFileURL(target).toString());
   });
-  const win=new BrowserWindow({width:1600,height:980,useContentSize:true,minWidth:1100,minHeight:760,show:process.env.SZ_CAPTURE!=='1',backgroundColor:'#f3efe6',title:'跟着深圳一起决定 · v'+app.getVersion(),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:true}});
+  const win=new BrowserWindow({width:1600,height:980,useContentSize:true,minWidth:1100,minHeight:760,show:process.env.SZ_CAPTURE!=='1',backgroundColor:'#f3efe6',title:'造一座地铁：深圳 · v'+app.getVersion(),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:true}});
   win.webContents.setFrameRate(highRefresh?144:60);
   ipcMain.handle('render:settings',()=>({highRefresh}));
   ipcMain.handle('render:high-refresh',(event,value)=>{if(!event.senderFrame.url.startsWith('metro://app/')||typeof value!=='boolean')throw Error('Invalid render setting');fs.writeFileSync(renderFile,JSON.stringify({highRefresh:value}));win.webContents.setFrameRate(value?144:60);if(value!==highRefresh){const args=process.argv.slice(1).filter(v=>!['--high-refresh','--resume-city'].includes(v));if(!args.includes('--no-sandbox'))args.unshift('--no-sandbox');app.relaunch({args:args.concat('--resume-city')});app.exit(0);}return {highRefresh:value};});

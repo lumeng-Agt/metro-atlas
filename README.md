@@ -1,30 +1,24 @@
-# 跟着深圳一起决定 · v2.4.0
+# 造一座地铁：深圳 · v3.0.0
 
-Electron 纯离线城市图集游戏。主入口是 1992.07—2026.10.01 深圳地铁建设史：逐线选走廊，解开历史名站的工程难题，随首班车并网，再接手早高峰。「平行深圳」保留原自由规划沙盒与旧存档。完成 2026 全域收官后，可以继承自己的 17 线与机动金继续建设。
+在一座持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年开始，可切入 2004、2011、2016、2022、2026 断面。无限资金沙盒使用同一地图和仿真系统。
 
 ## 启动
 
-最终免安装版：双击 **release-pack/开始游戏.cmd**，或直接运行 **release-pack/ShenzhenSubwayBuilder/ShenzhenSubwayBuilder.exe**。
+完整解压 `ShenzhenSubwayBuilder-v3.0.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接运行子目录内的 `ShenzhenSubwayBuilder.exe`。
 
-根目录 **启动预览.cmd** 优先启动最新 `release-pack/`，没有发行包时调用本地 `npm start`。发行版无需安装 Node、启动服务器或联网。原生 GUI 启动入口会在 Electron 加载前传入 `--no-sandbox`，主进程也设置同一开关；直接双击 exe 即可。
-
-导出的 JSON 位于本项目 `saves/`；每次编辑也会自动保存到本项目 `.runtime/` 内的应用资料。修改源代码后执行 `npm run build` 和 `npm run package` 更新预览。
-
-## v2.4 大走廊与 2026+ 未来续建
-
-23 章精选战役各有当年的规划任务。长距离盲测沿不同主干道和片区展开。草埔—布吉当年选定的编组约束会带到后续高峰，快车与加密班次可以替平行老线接走客流。首班车巡礼和通车界面显示一位市民的出行纪事，按玩家保留的路径及换乘计算每程时间。
-
-在收官白皮书进入「继续建设我的 2026+ 深圳」，可以预览并投资五期蓝图，也可以用 750 米客流手电筒在地图落站。续建进度独立保存在 `sz-future-v24`，可从主菜单进入，也可切回 1992—2026 历史时间轴。
-
-[发布说明](docs/v2.4-release.md) · [1600×980 离线实机报告](docs/screenshots/v2.4/verification.json) · [v2.3 记录](docs/v2.3-release.md)
+按 **B** 修地铁，短按左键落站，短按右键撤回，持续拖动可平移或旋转视角。点击地图上的运营线路和车站调车，从右上角收纳查阅历史档案、阶段白皮书与存档中心。
 
 ```powershell
 npm run typecheck
 npm test
 npm run build
 npm run package
-npm run verify:v24
+npm run verify:v30
 ```
+
+[发布说明](docs/v3.0-release.md) · [实机截图与报告](docs/screenshots/v3.0/) · [v2.4 发行档案](docs/v2.4-release.md)
+
+## 早期版本记录
 
 ## v1.4 全深圳地名与高刷操作
 

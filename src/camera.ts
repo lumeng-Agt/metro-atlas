@@ -10,7 +10,7 @@ export function cameraStep(keys:Set<string>,dt:number,bearing:number,zoom:number
 export function attachCamera(map:MLMap){
  const keys=new Set<string>(),element=map.getCanvasContainer();let frame=0,last=0,orbit:{x:number;y:number}|null=null,right:{x:number;y:number;max:number;done:boolean}|null=null;
  map.keyboard.disable();map.dragRotate.disable();map.touchPitch.disable();map.scrollZoom.setZoomRate(1/180);
- const down=(e:KeyboardEvent)=>{if(editing(e.target)||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.era-menu,.stage-modal'))return;const k=e.key.toLowerCase();if(/^(w|a|s|d|q|e|r|f|z|c|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){e.preventDefault();keys.add(k);if(!frame){last=0;frame=requestAnimationFrame(tick);}}};
+ const down=(e:KeyboardEvent)=>{if(editing(e.target)||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.atlas-menu,.era-menu,.stage-modal'))return;const k=e.key.toLowerCase();if(/^(w|a|s|d|q|e|r|f|z|c|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){e.preventDefault();keys.add(k);if(!frame){last=0;frame=requestAnimationFrame(tick);}}};
  const up=(e:KeyboardEvent)=>keys.delete(e.key.toLowerCase());const clear=()=>{keys.clear();orbit=null;right=null;};
  const tick=(now:number)=>{frame=0;const dt=Math.min(.04,(now-(last||now))/1000);last=now;if(keys.size&&!editing(document.activeElement)){
   const v=cameraStep(keys,dt,map.getBearing(),map.getZoom()),c=map.getCenter();

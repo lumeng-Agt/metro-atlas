@@ -22,12 +22,12 @@ const pack=path.dirname(target);
 const launcherName='开始游戏.cmd', readmeName='开始之前.txt';
 fs.writeFileSync(path.join(pack,launcherName),'@echo off\r\nchcp 65001 >nul\r\ncd /d "%~dp0"\r\nstart "" "%~dp0ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*\r\n');
 fs.writeFileSync(path.join(pack,readmeName),[
- '跟着深圳一起决定 · v'+version,'',
+ '造一座地铁：深圳 · v'+version,'',
  '完整解压后双击「开始游戏.cmd」，也可直接打开 ShenzhenSubwayBuilder 文件夹内的同名 exe。',
  '保留整个运行时目录。游戏无需安装、Node、服务器或网络。','',
- '跟着深圳建地铁 · 23 章精选战役 / 78 幕完整编年，同日逐线定线、13 处名站解谜、地图分线调度和阶段白皮书。',
- '2026+ 未来深圳 · 全域收官后继承自己的线网与机动金，可选建五期蓝图或用手电筒落站。',
- '平行深圳 · 原有自由规划沙盒，兼容蓝图与战役存档。','',
+ '深圳轨道史诗 · 从 1998 开始，或从真实断面接管。在持续运行的城市里手铺轨道，完成 22 项历史使命。',
+ '2026+ 未来深圳 · 在同一局里查阅五期规划，继续亲手铺轨。',
+ '自由沙盒 · 无限资金，使用同一地图、建造与运营系统。','',
 ].join('\r\n'));
 const archive=path.join(pack,'ShenzhenSubwayBuilder-v'+version+'-win-x64.zip');
 const filesToShip=fs.readdirSync(target,{withFileTypes:true})

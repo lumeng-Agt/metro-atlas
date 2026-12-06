@@ -1,0 +1,175 @@
+{
+  "version": "3.0.0",
+  "viewport": [
+    1600,
+    980
+  ],
+  "host": "AMD Ryzen 9 8945HX with Radeon Graphics        ",
+  "checks": [
+    "六个历史断面和无限资金沙盒",
+    "1998 白纸开局与 38° 俯仰",
+    "无方案翻页界面",
+    "香港方向禁止落站",
+    "历史星标吸附并保留站名",
+    "真实客流完成初期使命，并触发后续拨款",
+    "同一世界手工接通南北干线与会展中心付费换乘",
+    "原局连续推进至 2011",
+    "原局连续推进至 2016",
+    "原局连续推进至 2022",
+    "原局连续推进至 2026",
+    "2026 年同局下发五期使命",
+    "2022 真图多线接管",
+    "地图点站购车、配线升级、快车运行、TOD",
+    "核心界面地图占比至少 82%",
+    "帧率 90+ 且 P95 帧内工作小于 8ms",
+    "ZIP 全文件 CRC 与解压",
+    "ShenzhenSubwayBuilder.exe 10 秒内进入菜单",
+    "ShenzhenSubwayBuilder.exe 离线手铺通车",
+    "开始游戏.cmd 10 秒内进入菜单",
+    "开始游戏.cmd 离线手铺通车",
+    "没有外网请求和运行错误"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "shots": [
+    "01-warm-atlas-menu.png",
+    "02a-hong-kong-boundary.png",
+    "02-build-flashlight-and-station-story.png",
+    "03-first-trains-and-opening-report.png",
+    "04a-2011-continuous.png",
+    "04b-2016-continuous.png",
+    "04c-2022-continuous.png",
+    "04d-map-dispatch-and-express.png",
+    "05a-multiline-elevated-construction.png",
+    "05b-night-pulse.png",
+    "06-stage-whitepaper.png",
+    "07-portable-exe.png",
+    "07-portable-cmd.png"
+  ],
+  "performance": [
+    {
+      "fps": 211.10172881205224,
+      "p95": 4.899999998509884,
+      "map": 0.8600695950255102,
+      "samples": 476,
+      "inner": [
+        1600,
+        980
+      ]
+    }
+  ],
+  "portable": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "startMs": 2158
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "startMs": 1334
+    }
+  ],
+  "completed": true,
+  "display": {
+    "refreshHz": 240,
+    "scaleFactor": 1
+  },
+  "gpu": {
+    "features": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgl2": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "info": {
+      "auxAttributes": {
+        "amdSwitchable": false,
+        "canSupportThreadedTextureMailbox": false,
+        "directMLFeatureLevel": "Not supported",
+        "dx12FeatureLevel": "Not supported",
+        "glImplementationParts": "(gl=none,angle=none)",
+        "glResetNotificationStrategy": 0,
+        "inProcessGpu": true,
+        "initializationTime": 0,
+        "isAsan": false,
+        "isClangCoverage": false,
+        "jpegDecodeAcceleratorSupported": false,
+        "optimus": false,
+        "overlayInfo": {
+          "bgra8OverlaySupport": "NONE",
+          "directComposition": false,
+          "nv12OverlaySupport": "NONE",
+          "p010OverlaySupport": "NONE",
+          "rgb10a2OverlaySupport": "NONE",
+          "supportsOverlays": false,
+          "yuy2OverlaySupport": "NONE"
+        },
+        "passthroughCmdDecoder": false,
+        "sandboxed": false,
+        "skiaBackendType": "None",
+        "subpixelFontRendering": true,
+        "supportsD3dSharedImages": false,
+        "supportsDirectML": false,
+        "supportsDx12": false,
+        "supportsVulkan": false,
+        "targetCpuBits": 64,
+        "visibilityCallbackCallCount": 0,
+        "vulkanVersion": "Not supported"
+      },
+      "gpuDevice": [
+        {
+          "active": false,
+          "deviceId": 11545,
+          "deviceString": "NVIDIA GeForce RTX 5060 Laptop GPU",
+          "driverVersion": "32.0.16.1742",
+          "gpuPreference": 3,
+          "revision": 161,
+          "subSysId": -1909125060,
+          "vendorId": 4318
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 2,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 5710,
+          "deviceString": "AMD Radeon(TM) 610M",
+          "driverVersion": "32.0.21039.6001",
+          "gpuPreference": 0,
+          "revision": 216,
+          "subSysId": -1909125060,
+          "vendorId": 4098
+        },
+        {
+          "active": false,
+          "deviceId": 140,
+          "deviceString": "Microsoft Basic Render Driver",
+          "driverVersion": "10.0.26100.9818",
+          "gpuPreference": 0,
+          "revision": 0,
+          "subSysId": 0,
+          "vendorId": 5140
+        }
+      ]
+    }
+  },
+  "archiveEntries": 705,
+  "archiveSHA256": "1a1253d87f18b8656629de6d827a8a9924a4655fc855786031479317c8d4770b"
+}

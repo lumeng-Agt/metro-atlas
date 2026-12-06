@@ -1,3 +1,4 @@
+import {isInsideShenzhenMainland,isInsideShenzhenAdministration,isBuildableRoadName,trackInsideShenzhen,SHENZHEN_BOUNDARY_HINT} from './shenzhenBorder';
 import type {Blueprint,Point,Line,Segment,EngineeringData,BuildingBox,Station,HistoryRecord,Formation,Method} from './types';
 export const FORMATIONS:Record<Formation,{label:string;speed:number;platform:number;description:string}>={
  '6B':{label:'6B 局域线',speed:80,platform:120,description:'轻巧灵活 · 6 辆 B 型'},
@@ -28,7 +29,7 @@ const roadGrid=new Map<string,RoadSegment[]>();
 export function roadCandidates(p:Point){const x=Math.floor(p[0]*200),y=Math.floor(p[1]*200),found=new Set<RoadSegment>();for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const segment of roadGrid.get((x+dx)+'_'+(y+dy))||[])found.add(segment);return [...found].sort((a,b)=>a.order-b.order);}
 export function setEngineering(d:EngineeringData){data=d;indexPolygons(d.land,landGrid);waterGrid.clear();setRoadCorridors(d.roads);stationWaters=[];grid.clear();for(const b of d.buildings){for(let x=Math.floor(b[1]*200);x<=Math.floor(b[3]*200);x++)for(let y=Math.floor(b[2]*200);y<=Math.floor(b[4]*200);y++){const k=x+'_'+y;const arr=grid.get(k)||[];arr.push(b);grid.set(k,arr);}}}
 export function nearbyBuildings(p:Point,r=150){const q=offset(p,r,r),s=offset(p,-r,-r),found=new Map<string,BuildingBox>();for(let x=Math.floor(s[0]*200);x<=Math.floor(q[0]*200);x++)for(let y=Math.floor(s[1]*200);y<=Math.floor(q[1]*200);y++)for(const b of grid.get(x+'_'+y)||[])if(b[1]<=q[0]&&b[3]>=s[0]&&b[2]<=q[1]&&b[4]>=s[1])found.set(b[0],b);return [...found.values()];}
-export function snapRoad(p:Point){let best={distance:140,point:p,angle:0,name:''};for(const {a,b,name} of roadCandidates(p)){const v=pointSegment(p,a,b);if(v.distance<best.distance){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name};}}return best;}
+export function snapRoad(p:Point){let best={distance:140,point:p,angle:0,name:''};if(!isInsideShenzhenMainland(p))return best;for(const {a,b,name} of roadCandidates(p)){const v=pointSegment(p,a,b);if(v.distance<best.distance&&isInsideShenzhenMainland(v.point)){const d=local(b,a);best={...v,angle:Math.atan2(d[1],d[0])*180/Math.PI,name};}}return best;}
 export function defaultExits(p:Point,angle:number):Point[]{const a=angle*Math.PI/180;return [[-1,-1],[-1,1],[1,-1],[1,1]].map(([x,y])=>offset(p,x*95*Math.cos(a)-y*45*Math.sin(a),x*95*Math.sin(a)+y*45*Math.cos(a)));}
 export function makeStation(p:Point,formation:Formation,n:number):Station{const road=snapRoad(p);return {id:uid(),name:road.name?road.name.replace(/大道|道路|公路|路/g,'')+'站':`新城 ${String(n).padStart(2,'0')} 站`,position:road.point,angle:road.angle,trackwork:'double',platform:FORMATIONS[formation].platform,exits:defaultExits(road.point,road.angle)};}
 export function stationPolygon(s:Station){const a=s.angle*Math.PI/180,l=s.platform/2,w=s.trackwork==='passing'?27:17;return [...[[-l,-w],[l,-w],[l,w],[-l,w],[-l,-w]]].map(([x,y])=>offset(s.position,x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)));}
@@ -112,9 +113,10 @@ export function nearbyStationName(p:Point,stations:{name:string;position:Point}[
 let stationWaters:Point[][][]=[];
 export function setStationWaters(waters:Point[][][]){stationWaters=waters.filter(poly=>area(poly[0])>=100000);indexPolygons(stationWaters,waterGrid);}
 export function stationBoundary(p:Point){
- if(!onLand(p)||polygonsAt(p,waterGrid).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h))))return '🌊 海域无法建站';
+ if(!isInsideShenzhenMainland(p))return (isInsideShenzhenAdministration(p)||!onLand(p))?'🌊 海域无法建站':SHENZHEN_BOUNDARY_HINT;
+ if(polygonsAt(p,waterGrid).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(h=>inRing(p,h))))return '🌊 海域无法建站';
  if(data.hills.some(h=>((p[0]-h.x)/h.rx)**2+((p[1]-h.y)/h.ry)**2<.5)&&!nearbyBuildings(p,400).length)return '⛰️ 山体无人区无法建站';
  return '';
 }
 
-export function setRoadCorridors(roads:EngineeringData['roads']){data.roads=roads;roadGrid.clear();let order=0;for(const road of roads)for(let i=1;i<road.points.length;i++){const a=road.points[i-1],b=road.points[i],segment={a,b,name:road.name,order:order++};for(let x=Math.floor(Math.min(a[0],b[0])*200);x<=Math.floor(Math.max(a[0],b[0])*200);x++)for(let y=Math.floor(Math.min(a[1],b[1])*200);y<=Math.floor(Math.max(a[1],b[1])*200);y++){const key=x+'_'+y,list=roadGrid.get(key)||[];list.push(segment);roadGrid.set(key,list);}}}
+export function setRoadCorridors(roads:EngineeringData['roads']){data.roads=roads;roadGrid.clear();let order=0;for(const road of roads)if(isBuildableRoadName(road.name))for(let i=1;i<road.points.length;i++){const a=road.points[i-1],b=road.points[i];if(!trackInsideShenzhen([a,b]))continue;const segment={a,b,name:road.name,order:order++};for(let x=Math.floor(Math.min(a[0],b[0])*200);x<=Math.floor(Math.max(a[0],b[0])*200);x++)for(let y=Math.floor(Math.min(a[1],b[1])*200);y<=Math.floor(Math.max(a[1],b[1])*200);y++){const key=x+'_'+y,list=roadGrid.get(key)||[];list.push(segment);roadGrid.set(key,list);}}}

@@ -5,7 +5,6 @@ import './style.css';
 import './v12.css';
 import './v13.css';
 import './v14.css';
-import './historyJourney/journey.css';
 import {installFrameProbe} from './rendering';
 import {installSpeedKeys} from './CityControls';
 installFrameProbe();installSpeedKeys();

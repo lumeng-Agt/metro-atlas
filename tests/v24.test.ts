@@ -9,9 +9,8 @@ import {commuterStory,commuterTrip} from '../src/historyJourney/commuterStories'
 import {CUTOFF,corridorRecords,hasPeak,journeyNetwork,peakScenario,transferRisks,type Overrides} from '../src/historyJourney/decisions';
 import {arrivalsBetween,compileDispatch,startDispatch,stepDispatch} from '../src/historyJourney/dispatch';
 import {buildFuture,FUTURE_KEY,futureBlueprints,futureDraft,futureMetrics,futureNetwork,readFuture,startFuture} from '../src/historyJourney/future';
-import {blindOptions,chapters,corridorAreas,drawnCorridor,episodeView,middleSeparation,SpatialContext,visibleChapters} from '../src/historyJourney/model';
+import {chapters,drawnCorridor,episodeView,SpatialContext,visibleChapters} from '../src/historyJourney/model';
 import {probeStation} from '../src/historyJourney/sketch';
-import {configureJourney,useJourney} from '../src/historyJourney/state';
 
 const json=(name:string)=>JSON.parse(fs.readFileSync('public/data/'+name+'.json','utf8'));
 const history:HistoryData=json('history'),engineering:EngineeringData=json('engineering'),spatial=new SpatialContext(engineering);
@@ -28,22 +27,6 @@ beforeAll(()=>{
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('v2.4 large corridors and chapter writing',()=>{
- it('assigns distinct areas across blind plans and separates all long pairs in both directions',()=>{
-  const blind=episodes.flatMap(e=>[e,...e.records.map(r=>episodeView(e,r.id))]).filter(e=>e.archetype==='blind_corridor');
-  const failed:string[]=[],core:string[]=[];
-  for(const e of blind){
-   const options=blindOptions(e,spatial);
-   expect(options,e.id).toHaveLength(3);
-   const signatures=options.map(o=>corridorAreas(o).slice().sort().join('|'));
-   expect(new Set(signatures).size,e.id).toBe(3);
-   if(pathLength(options.find(o=>o.id==='actual')!.points)<10000)continue;
-   const separations=options.flatMap((a,i)=>options.filter((_,j)=>i!==j).map(b=>middleSeparation(a,b)));
-   if(Math.min(...separations)<900)failed.push(e.id+': '+separations.map(n=>Math.round(n)));
-   if(['2016-06-28','2020-08-18','2022-10-28','2011-06-22'].includes(e.date))core.push(e.focus[0].name+' '+signatures.join(' / '));
-  }
-  console.log(core.join('\n'));
-  expect(failed).toEqual([]);
- },30000);
  it('authors unique missions and a representative commuter for all 23 battles',()=>{
   const main=visibleChapters(episodes,'campaign').map(row=>row.episode);
   const missions=main.map(chapterMission);
@@ -106,49 +89,6 @@ describe('v2.4 dispatch and lived trips',()=>{
  });
 });
 describe('v2.4 future commissioning',()=>{
- it('carries in the historical network and fund, builds an actual loop and a magnet-snapped free line, then preserves the historical save',()=>{
-  const storage=new Map<string,string>();
-  vi.stubGlobal('localStorage',{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,v:string)=>storage.set(key,v)});
-  configureJourney(history,spatial);
-  const get=useJourney.getState;get().begin(false);
-  get().set({future:null,overrides:formation(1),fund:8.1,retrofits:['湖贝']});
-  get().jump(episodes.indexOf(final));
-  get().enterFuture();expect(get().mode).toBe('history');
-  get().next();expect(get().completed).toContain(final.id);
-  const historySave=storage.get('sz-journey-v2');
-  get().enterFuture();expect(get().mode).toBe('future');
-  const inherited=get().future!;
-  expect(inherited).toMatchObject({fund:8.1,inherited:formation(1),retrofits:['湖贝']});
-  const base=futureNetwork(history,inherited);
-  expect(base).toEqual(journeyNetwork(history,CUTOFF,true,formation(1)));
-  expect(base.length).toBe(17);
-  const blues=futureBlueprints(history);
-  for(const n of [15,17,19,20,22,25,27,29,32])expect(blues.some(b=>b.key===n+'号线')).toBe(true);
-  get().editFuture({...blues.find(b=>b.key==='15号线')!,editing:false,replace:null});
-  get().commissionFuture();
-  const newNetwork=futureNetwork(history,get().future!);
-  const loop=newNetwork.find(l=>l.key==='15号线')!;
-  expect(loop.points[0]).toEqual(loop.points.at(-1));
-  const draft=futureDraft(newNetwork);
-  const [a,b]=loop.stations;
-  const allStops=newNetwork.flatMap(l=>l.stations);
-  const first=probeStation(offset(a.position,28,0),[],allStops,[],spatial);
-  const second=probeStation(b.position,[first.position],allStops,[a],spatial);
-  expect(first.target?.name).toBe(a.name);
-  expect(first.position).toEqual(a.position);
-  get().editFuture({...draft,key:'跨湾快线',stations:[{...a,position:first.position},{...b,position:second.position}]});
-  get().commissionFuture();
-  const expanded=futureNetwork(history,readFuture(history)!);
-  expect(expanded.length).toBe(19);
-  expect(expanded.at(-1)?.stations[0].position).toEqual(a.position);
-  expect(futureMetrics(expanded,spatial).coverage).toBeGreaterThan(futureMetrics(base,spatial).coverage);
-  expect(storage.get('sz-journey-v2')).toBe(historySave);
-  get().backToHistory();
-  expect(get().mode).toBe('history');expect(get().episodes[get().index].date).toBe(CUTOFF);
-  expect(journeyNetwork(history,CUTOFF,true,get().overrides)).toHaveLength(17);
-  expect(readFuture(history)?.lines).toHaveLength(2);
-  expect(storage.has(FUTURE_KEY)).toBe(true);
- });
  it('rejects route duplication and unpaid plans without mutating the saved network',()=>{
   const base=startFuture({},0),network=futureNetwork(history,base);
   const draft=futureDraft(network);

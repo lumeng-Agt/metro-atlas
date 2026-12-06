@@ -6,7 +6,9 @@ import {SpatialContext,lineKey,stationKey} from './model';
 const stories:Record<string,string>={
  '罗湖':'把罗湖口岸与深圳站的跨境、铁路到达客流带上城市东西向骨干，让进城的第一段路从这里开始。',
  '国贸':'扎进人民南路与国贸商圈的密集岗位，口岸客流在这里转为购物、商务和上下班的短程出行。',
- '老街':'让东门步行街与老城商业直接接上地铁，北绕的轨道换来步行可达的街巷与后来的跨线换乘。',
+ '老街':'北绕进入东门步行街，把老城商圈接上轨道。1、3 号线在两层岛式站台组织同台换乘。',
+ '草埔':'沿龙岗大道抬高轨道出关，接续布吉站区并跨越广深铁路，减少地下工程。',
+ '白石洲':'将深南大道北侧高密住区与南侧华侨城片区接入轨道，分担科技园方向的短途通勤。',
  '大剧院':'服务蔡屋围商务区与大剧院，将老城的工作、文化和换乘客流汇到深南路一带。',
  '会展中心':'在福田中心区让东西向1号线与南北向4号线相交，把会展活动与中心区通勤接成十字网络。',
  '世界之窗':'一期终点继续向西，把世界之窗景区、华侨城西部和南山方向的接驳客流纳入首通走廊。',
@@ -46,7 +48,7 @@ export function createStationStories(h:HistoryData,spatial:SpatialContext){
   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const k=x+':'+y,group=roadGrid.get(k)||[];group.push({name:r.name,a,b});roadGrid.set(k,group);}
  }
  return (s:HistoryStation):StationStory=>{
-  if(cache.has(s.name))return cache.get(s.name)!;
+  const key=s.name+'|'+s.position.join(',');if(cache.has(key))return cache.get(key)!;
   const nearby=[...AREAS,...microPlaces()].filter(p=>p.kind!=='地标'&&distance(p.position,s.position)<=600).sort((a,b)=>distance(a.position,s.position)-distance(b.position,s.position));
   const roads=new Set<string>(),x=Math.floor(s.position[0]*200),y=Math.floor(s.position[1]*200);
   for(let a=x-1;a<=x+1;a++)for(let b=y-1;b<=y+1;b++)for(const r of roadGrid.get(a+':'+b)||[])if(pointSegment(s.position,r.a,r.b).distance<180)roads.add(r.name);
@@ -56,6 +58,6 @@ export function createStationStories(h:HistoryData,spatial:SpatialContext){
   const street=roadNames.length?`沿${roadNames.join('与')}接入步行街区`:'把片区内的地面接驳汇到轨道入口';
   const density=boxes.length>120?`，图集中600米内${boxes.length}栋建筑形成密集生活与工作需求`:boxes.length>10?`，步行圈内${boxes.length}栋建筑与街区共享入口`:'，为外围街区保留集中接驳的落点';
   const text=(stories[stationKey(s.name)] ? stories[stationKey(s.name)]+(stationKey(s.name)!==s.name?'（当年站名：'+s.name+'。）':'') : undefined)||`服务${subject}，${street}${density}${r?'；'+lineKey(r)+'把'+s.name+'接入'+r.date.slice(0,4)+'年的走廊。':'。'}`;
-  const story={name:s.name,text,basis:stories[stationKey(s.name)]?'档案解读' as const:'空间解读' as const,nearby:nearby.map(p=>p.name),roads:roadNames,buildings:boxes.length,source:r?.source||''};cache.set(s.name,story);return story;
+  const story={name:s.name,text,basis:stories[stationKey(s.name)]?'档案解读' as const:'空间解读' as const,nearby:nearby.map(p=>p.name),roads:roadNames,buildings:boxes.length,source:r?.source||''};cache.set(key,story);return story;
  };
 }
