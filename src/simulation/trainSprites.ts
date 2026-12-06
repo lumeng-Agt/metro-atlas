@@ -1,5 +1,5 @@
 
-interface ScreenPath {points:{x:number;y:number}[];lengths:number[];length:number}
+interface ScreenPath {points:{x:number;y:number}[];lengths:number[];length:number;loop:boolean}
 const sprites=new Map<string,HTMLCanvasElement>();
 function carriage(color:string,head:boolean,express:boolean){
  const key=color+head+express;
@@ -15,7 +15,7 @@ function carriage(color:string,head:boolean,express:boolean){
  }
  sprites.set(key,c);return c;
 }
-export function screenPath(points:{x:number;y:number}[]):ScreenPath{let length=0;const lengths=[0];for(let i=1;i<points.length;i++){length+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);lengths.push(length);}return {points,lengths,length};}
+export function screenPath(points:{x:number;y:number}[],loop=false):ScreenPath{let length=0;const lengths=[0];for(let i=1;i<points.length;i++){length+=Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y);lengths.push(length);}return {points,lengths,length,loop};}
 export function samplePath(path:ScreenPath,d:number){
  const {points,lengths,length}=path;d=Math.max(0,Math.min(length,d));let low=0,high=lengths.length-1;while(low<high){const mid=(low+high)>>1;if(lengths[mid]<d)low=mid+1;else high=mid;}
  const i=Math.max(1,low),a=points[i-1],b=points[i]||a,t=(d-lengths[i-1])/Math.max(.001,(lengths[i]||0)-lengths[i-1]);return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(b.y-a.y,b.x-a.x)};
@@ -24,7 +24,7 @@ export function paintTrain(ctx:CanvasRenderingContext2D,path:ScreenPath,d:number
  const scale=Math.min(1.05,Math.max(.18,Math.pow(2,zoom-15.2))),step=29*scale;
 
  const sample=(along:number)=>{
-  const point=samplePath(path,along);
+  const point=samplePath(path,path.loop&&path.length>0?((along%path.length)+path.length)%path.length:along);
   return lane?{...point,x:point.x-Math.sin(point.angle)*lane,y:point.y+Math.cos(point.angle)*lane}:point;
  };
  if(zoom<12.8&&!forceCars){const a=sample(d),b=sample(d-direction*Math.max(7,step*3));ctx.strokeStyle=express?'#e9ad33':color;ctx.lineWidth=3.5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();return 0;}

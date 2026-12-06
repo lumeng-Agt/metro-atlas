@@ -1,20 +1,20 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
-import {ArrowRight,BookOpen,Compass,FastForward,Landmark,Layers3,MapPin,Moon,Redo2,Route,SlidersHorizontal,Sun,TrainFront,Undo2,Wallet,X} from 'lucide-react';
+import {ArrowRight,TriangleAlert,BookOpen,Compass,FastForward,Landmark,Layers3,MapPin,Moon,Redo2,Route,SlidersHorizontal,Sun,TrainFront,Undo2,Wallet,X} from 'lucide-react';
 import {QuickSearch,RenderControls,NetworkOverview} from '../CityControls';
 import PitchControl from '../PitchControl';
 import {editing} from '../camera';
-import {blank,distance} from '../engine';
+import {bayTunnel,curve,distance,isLoop,qianhaiTunnel} from '../engine';
 import {useStore} from '../store';
-import {estimatedDailyNet,follow,useOperations} from '../simulation/client';
+import {estimatedDailyAccounts,follow,send,useOperations} from '../simulation/client';
 import type {HistoryData,HistoryRecord,HistoryStation,Method,Formation,Point} from '../types';
 import {lineKey,uniqueStations,type SpatialContext} from '../historyJourney/model';
 import {createStationStories} from '../historyJourney/stationStory';
-import {connectionProgress,currentMandate,MANDATES,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
+import {connectionProgress,currentMandate,MANDATES,MANDATE_GRADES,rateMandate,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
 import {useReference} from './reference';
-import {ERAS,quote,recordLine,snapshot} from './model';
+import {ERAS,bondRoom,creditLimit,debtInterestRate,monthlyAccounts,quote,recordLine,snapshot,type Campaign} from './model';
 import {loadSlot,resumeConstruction,saveSlot,showNetwork,useCampaign} from './state';
-import {AtlasDispatch} from './AtlasDispatch';
+import {AtlasDispatch,TodInvestment} from './AtlasDispatch';
 import {journeyEstimate,lineStats} from './atlasStats';
 
 type Drawer='archive'|'growth'|'report'|'save'|'network'|'advanced'|'finance'|null;
@@ -41,7 +41,8 @@ function StartMenu({enter,open,onRestore}:{enter:(year:number,sandbox?:boolean)=
 
 function StoryBubble({lookup}:{lookup:ReturnType<typeof createStationStories>}){
  const {pinned,hover}=useReference(useShallow(({pinned,hover})=>({pinned,hover})));
- const station=pinned||hover?.station;
+ const tool=useStore(s=>s.tool);
+ const station=tool==='build'?null:pinned||hover?.station;
  if(!station)return null;
  const s=lookup(station);
  return <aside className={'atlas-card atlas-story'+(pinned?' pinned':'')} data-testid="station-story"
@@ -59,22 +60,92 @@ function Clock(){
    {!infinite&&<button className="atlas-next" data-testid="fast-forward" disabled={next===undefined} onClick={()=>useCampaign.getState().fastForward()}><FastForward size={15}/>下一使命</button>}
  </div>;
 }
-function LiveMetrics({open}:{open:()=>void}){
- const cash=useCampaign(g=>g.game?.cash||0),infinite=useCampaign(g=>g.game?.infinite);
- const metrics=useOperations(useShallow(o=>({riders:o.snapshot?.dailyRail||0,share:o.snapshot?.dailyGenerated?(o.snapshot.dailyRail||0)*100/o.snapshot.dailyGenerated:0,net:estimatedDailyNet()*30})));
+const lenses=[
+ {value:'none',label:'关闭',legend:''},
+ {value:'od',label:'痛点走廊 (OD)',legend:'橙色 · 轨道难以覆盖的通勤走廊　青色 · 已服务'},
+ {value:'load',label:'满载热力',legend:'轨道载客率 · 青 < 50%　橙 50–85%　红 ≥ 85%'},
+ {value:'iso30',label:'30分等时圈',legend:'蓝色 · 从起点出发，30 分钟内可达'},
+] as const;
+function setLens(value:typeof lenses[number]['value']){
+ const ops=useOperations.getState();
+ ops.set({layer:value,followMode:false});
+ if(value==='iso30'){
+  const center=window.__SZ_MAP?.getCenter();
+  const point=ops.isoPoint||(center&&[center.lng,center.lat] as Point);
+  if(point)send({type:'iso',point});
+ }
+}
+function LensControl(){
+ const layer=useOperations(o=>o.layer);
+ const lens=lenses.find(mode=>mode.value===layer)||lenses[0];
+ return <><label className="atlas-lens">客流透镜
+  <select aria-label="客流透镜" title="按 L 切换客流透镜" value={lens.value}
+   onChange={e=>setLens(e.target.value as typeof lens.value)}>
+   {lenses.map(mode=><option key={mode.value} value={mode.value}>{mode.label}</option>)}
+  </select>
+ </label>{lens.legend&&<div className="atlas-lens-legend" data-testid="lens-legend" data-atlas-chrome>
+  {lens.legend}{lens.value==='iso30'?' · 点击地图换起点':''}
+ </div>}</>;
+}
+const signed=(n:number)=>(n>=0?'+':'')+n.toFixed(2)+' 亿';
+function LiveMetrics({open,onCongestion}:{open:()=>void;onCongestion:(id:string,point:Point)=>void}){
+ const game=useCampaign(g=>g.game)!;
+ const metrics=useOperations(useShallow(o=>{
+  const s=o.snapshot;
+  return {riders:s?.dailyRail||0,share:s?.dailyGenerated?(s.dailyRail||0)*100/s.dailyGenerated:0,
+   net:monthlyAccounts(game,s?.stationTraffic||{},estimatedDailyAccounts()).net,queues:s?.stationQueues};
+ }));
+ let bottleneck:{id:string;name:string;position:Point;people:number}|undefined;
+ for(const line of game.network.lines)for(const station of line.stations){
+  const people=metrics.queues?.[station.id]||0;
+  if(people>=720&&people>(bottleneck?.people||0))bottleneck={...station,people};
+ }
  return <div className="atlas-toolbar atlas-live" data-atlas-chrome>
-   <button onClick={open}><Wallet size={15}/><span>{infinite?'无限资金':yuan(cash)}<small>月净收支 {metrics.net>=0?'+':''}{metrics.net.toFixed(2)} 亿</small></span></button>
+   <button onClick={open}><Wallet size={15}/><span>{game.infinite?'无限资金':yuan(game.cash)}<small>月净收支 {signed(metrics.net)}</small></span></button>
    <div><TrainFront size={15}/><span>{(metrics.riders/10000).toFixed(2)} 万人<small>今日客流 · 轨道分担 {metrics.share.toFixed(1)}%</small></span></div>
+   {bottleneck&&<button className="atlas-congestion" data-testid="peak-alert"
+    onClick={()=>onCongestion(bottleneck!.id,bottleneck!.position)}><TriangleAlert size={15}/><span>高峰拥堵告警<small>{bottleneck.name} · {bottleneck.people.toLocaleString()} 人</small></span></button>}
  </div>;
 }
-function BuildRibbon({openLine}:{openLine:()=>void}){
- const s=useStore(useShallow(s=>({tool:s.tool,active:s.activeLine,bp:s.blueprint,method:s.buildMethod,color:s.color,formation:s.formation})));
+function Finance({game}:{game:Campaign}){
+ const values=useOperations(useShallow(o=>monthlyAccounts(game,o.snapshot?.stationTraffic||{},estimatedDailyAccounts())));
+ const limit=creditLimit(game),room=bondRoom(game),bond=Math.min(100,Math.floor(room*100)/100);
+ const rows=[['票款',values.fare],['牵引电费',values.energy],['车站车辆运维',values.maintenance],
+  ['城建债月息',values.interest],['TOD 物业反哺',values.tod],['预计月净收支',values.net]] as const;
+ return <><h3>{game.infinite?'无限资金':yuan(game.cash)}</h3>
+  {!game.infinite&&<><p>城建债授信 · 已用 {yuan(game.debt)} / {yuan(limit)}</p>
+   <progress aria-label="城建债授信已用" max={limit} value={game.debt}/>
+   <p>剩余 {yuan(room)} · 当前年利率 {(debtInterestRate(game)*100).toFixed(1)}%</p>
+   <button disabled={bond<=0} onClick={()=>useCampaign.getState().bond(bond)}>发行城建债 · {yuan(bond)}</button>
+   {room<100&&<small>采用顺路高架降低造价，或开发 TOD 扩大授信。</small>}
+  </>}
+  <h3>预计月度经营收支</h3>
+  {rows.map(([label,amount])=><p className="atlas-ledger" key={label}><span>{label}</span><b>{signed(amount)}</b></p>)}
+  <h3>近期流水</h3>
+  {game.entries.slice(-45).reverse().map((e,i)=><p className="atlas-ledger" key={i}><span>{e.label}</span><b>{signed(e.amount)}</b></p>)}
+ </>;
+}
+function GradeBadge({grade}:{grade:number}){
+ return <span className={'atlas-grade grade-'+grade}>{grade>0&&'★ '}{MANDATE_GRADES[grade]}</span>;
+}
+function MandateTimes({rating,ring=false}:{rating:ReturnType<typeof rateMandate>;ring?:boolean}){
+ return <div className="atlas-mandate-times" title="实际运行用时 / 考核上限">
+  {rating.minutes.map((time,i)=><span key={i}>{ring?'单圈':rating.minutes.length>1?'走廊 '+(i+1):'端到端'} {Number.isFinite(time)?time.toFixed(1)+' 分':'待通车'} / ≤ {rating.targets[i]} 分</span>)}
+ </div>;
+}
+function BuildRibbon({openLine,onNotice}:{openLine:()=>void;onNotice:(message:string)=>void}){
+ const s=useStore(useShallow(s=>({tool:s.tool,active:s.activeLine,bp:s.blueprint,method:s.buildMethod,color:s.color,formation:s.formation,notice:s.notice})));
  const {cash,infinite,opening,pendingDraft}=useCampaign(useShallow(g=>({
   cash:g.game?.cash||0,infinite:g.game?.infinite,opening:g.opening,
   pendingDraft:g.game?.drafts[g.game.active].lines.some(line=>line.stations.length>0),
  })));
  const cost=useMemo(()=>s.tool==='build'?quote(s.bp):null,[s.bp,s.tool]);
  if(opening)return <div className="atlas-toolbar atlas-ribbon" data-atlas-chrome role="status"><i className="atlas-opening-dot"/>轨道点亮中 · 基础列车即将发车</div>;
+ if(s.tool==='depot')return <section className="atlas-toolbar atlas-ribbon" data-atlas-chrome aria-label="车辆段圈地">
+  <span role="status">{/^(圈地|请圈画|车辆段需要)/.test(s.notice)?s.notice:'左键圈地 · Enter 闭合 · 首末站 600 米内自动接轨'}</span>
+  <button className="atlas-primary" onClick={()=>useStore.getState().finishDepot()}>闭合边界</button>
+  <button aria-label="取消圈地" onClick={()=>useStore.getState().set({tool:'select',depotDraft:[],depotLine:null})}><X size={16}/></button>
+ </section>;
  if(!cost){
   if(!pendingDraft||s.tool!=='select')return null;
   return <section className="atlas-toolbar atlas-ribbon" data-atlas-chrome aria-label="建线操作条">
@@ -83,7 +154,14 @@ function BuildRibbon({openLine}:{openLine:()=>void}){
   </section>;
  }
  const line=s.bp.lines.find(l=>l.id===s.active),n=line?.stations.length||0,ready=n>=2,gap=infinite?0:Math.max(0,cost.total-cash);
+ const closed=!!line&&isLoop(line);
+ const crossBay=!!line&&n>=3&&!closed&&!line.extension&&qianhaiTunnel(line.stations[0].position,line.stations.at(-1)!.position);
  return <section className="atlas-toolbar atlas-ribbon" data-atlas-chrome aria-label="建线操作条">
+   {line&&<><input className="atlas-line-name" aria-label="线路名称" list="atlas-line-names" maxLength={24}
+    value={line.name} disabled={!!line.extension} placeholder="线路名称" onChange={e=>{
+     const name=e.target.value;useStore.getState().edit(bp=>{bp.lines.find(l=>l.id===line.id)!.name=name;});
+    }} onBlur={e=>{if(!e.target.value.trim())useStore.getState().edit(bp=>{bp.lines.find(l=>l.id===line.id)!.name='新建线路';});}}/>
+    <datalist id="atlas-line-names">{Array.from({length:32},(_,i)=><option key={i} value={(i+1)+'号线'}/>)}</datalist></>}
    <input type="color" aria-label="线路颜色" disabled={!!line?.extension} value={line?.color||s.color} onChange={e=>{
     const color=e.target.value;const st=useStore.getState();st.set({color});if(line)st.edit(bp=>{bp.lines.find(l=>l.id===line.id)!.color=color;});
    }}/>
@@ -92,9 +170,15 @@ function BuildRibbon({openLine}:{openLine:()=>void}){
      if(line)st.edit(bp=>{const l=bp.lines.find(l=>l.id===line.id)!;l.formation=formation;for(const station of l.stations)station.platform=formation==='8A'?186:formation==='6B'?120:140;});
    }}><option value="6B">6B 轻巧线</option><option value="6A">6A 标准干线</option><option value="8A">8A 120km/h 快线</option></select>
    <select aria-label="敷设偏好" value={s.method} onChange={e=>{const method=e.target.value as Method,st=useStore.getState();st.set({buildMethod:method});
-    if(line?.segments.length)st.edit(bp=>{for(const seg of bp.lines.find(l=>l.id===line.id)!.segments)seg.method=method;});
+    const crosses=!!line?.segments.some(segment=>bayTunnel(curve(line,segment).points));
+    if(crosses&&method==='elevated')onNotice('跨湾区间需采用地下盾构，陆上区间已切换为高架。');
+    if(line?.segments.length)st.edit(bp=>{
+     const draft=bp.lines.find(l=>l.id===line.id)!;
+     for(const segment of draft.segments)segment.method=bayTunnel(curve(draft,segment).points)?'tunnel':method;
+    });
    }}><option value="auto">智能自动</option><option value="tunnel">地下盾构</option><option value="elevated">顺路高架</option></select>
-   {ready?<button className="atlas-primary" data-testid="open-line" disabled={gap>0} onClick={openLine}>✓ 建成通车 · {cost.stations===0?0:n-(line?.extension?1:0)} 站 · {yuan(cost.total)}</button>:<span>{n===0?'左键短按放置起点站':'继续落站，右键短按撤回'}</span>}
+   {crossBay&&<button onClick={()=>{const st=useStore.getState();st.set({buildMethod:'tunnel'});st.addStation(line!.stations[0].position);}}>盾构合龙</button>}
+   {ready?<button className="atlas-primary" data-testid="open-line" disabled={gap>0} onClick={openLine}>✓ 建成通车 · {closed?'内外环 · ':''}{cost.stations===0?0:n-(line?.extension?1:0)} 站 · {yuan(cost.total)}</button>:<span>{n===0?'左键短按放置起点站':'继续落站，右键短按撤回'}</span>}
    {ready&&gap>0&&<button onClick={()=>useCampaign.getState().fundOpening()}>发债补足 {yuan(gap)}</button>}
    <button aria-label="取消建线" onClick={()=>{useStore.getState().cancelBuild();showNetwork();}}><X size={16}/></button>
  </section>;
@@ -111,6 +195,11 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  const lookup=useMemo(()=>createStationStories(history,spatial),[history,spatial]);
  const allStations=useMemo(()=>uniqueStations(history),[history]),future=useMemo(()=>history.records.filter(r=>futureNames.test(r.id)),[history]);
  const c=g.game,m=c?currentMandate(c):undefined;
+ const lastCompleted=c?.mandates&&MANDATES.filter(order=>c.mandates!.completed[order.id]!==undefined).at(-1);
+ const displayed=m||lastCompleted;
+ const liveSnapshot=useOperations(o=>o.snapshot);
+ const inactive=useMemo(()=>new Set(liveSnapshot?.lines.filter(l=>l.error||!l.slots).map(l=>l.id)),[liveSnapshot]);
+ const rating=(order:HistoricalMandate)=>rateMandate(c!,history,order,liveSnapshot?.stationQueues,inactive);
  const refs=useMemo(()=>m?referenceRecords(history,m):[],[history,m]);
  const targets=useMemo(()=>m?mandateTargets(history,m):[],[history,m]);
  const progress=useMemo(()=>c&&m?connectionProgress(c.network,targets,c.mandates?.traffic):null,[c?.network,c?.mandates?.traffic,m,targets]);
@@ -135,8 +224,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
      st.cancelBuild();
    }
    st.set({formation:order?.formation||(r?recordLine(r).formation:'6A'),buildMethod:order?.method||'auto',color:r?.color||'#327d68',preferNewLine:!!r});
-   st.newLine();
-   if(r){const current=useStore.getState();current.edit(bp=>{const l=bp.lines.find(l=>l.id===current.activeLine);if(l)l.name=lineKey(r);});}
+   st.newLine(r?lineKey(r):undefined);
  };
  const toggleXRay=()=>{
    const current=useStore.getState();
@@ -168,7 +256,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
        if(drawer){navigate(null);return;}
        const st=useStore.getState();
        if((st.xray||st.tool==='depot'||st.tool==='depot-connect')&&resumeConstruction())return;
-       st.set({tool:'select',selection:null,xray:false,passageStart:null,depotDraft:[]});
+       st.set({tool:'select',selection:null,xray:false,passageStart:null,depotDraft:[],depotLine:null});
        useReference.setState({pinned:null});
        useOperations.getState().set({layer:'none',followMode:false});
        return;
@@ -179,6 +267,11 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
      if(e.ctrlKey||e.metaKey||e.altKey)return;
      if(e.key.toLowerCase()==='b'){e.preventDefault();build();}
      if(e.key.toLowerCase()==='x')toggleXRay();
+     if(e.key.toLowerCase()==='l'){
+      e.preventDefault();
+      const index=lenses.findIndex(mode=>mode.value===useOperations.getState().layer);
+      setLens(lenses[(index+1)%lenses.length].value);
+     }
      if(e.key==='Enter'&&!(e.target instanceof HTMLButtonElement)){if(useStore.getState().tool==='depot')useStore.getState().finishDepot();else openLine();}
    };
    window.addEventListener('sz-plan-before-build',start);window.addEventListener('keydown',key);
@@ -189,8 +282,8 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  const showOnMap=(r:HistoryRecord)=>{setChosen(r);setReference(true);setDrawer(null);focus([r]);};
  const restore=(id:string)=>{try{loadSlot(id);navigate(null);}catch(e){setNotice((e as Error).message);}};
  const report=useMemo(()=>drawer==='report'?{real:lineStats(snapshot(history,compareYear).lines),live:lineStats(c?.network.lines||[])}:null,[drawer,compareYear,history,c?.network]);
- const timeline=history.events.filter(e=>!filter||[e.date,e.title,e.opening].some(x=>x.includes(filter)));
- const archiveRecords=history.records.filter(r=>!filter||[r.name,r.title,r.date].some(x=>x.includes(filter)));
+ const timeline=drawer==='archive'?history.events.filter(e=>!filter||[e.date,e.title,e.opening].some(x=>x.includes(filter))):[];
+ const archiveRecords=drawer==='archive'?history.records.filter(r=>!filter||[r.name,r.title,r.date].some(x=>x.includes(filter))):[];
  const saved=useMemo(()=>Object.keys(localStorage).filter(k=>k.startsWith('sz-save3-')&&!k.endsWith('-backup')).map(k=>k.slice(9)),[drawer,slotTick]);
  const file=useRef<HTMLInputElement>(null);
  const reportTable=(a:ReturnType<typeof lineStats>,b:ReturnType<typeof lineStats>,left='你的线网',right='史实线网')=><table className="atlas-table"><thead><tr><th>指标</th><th>{left}</th><th>{right}</th></tr></thead><tbody>
@@ -201,28 +294,36 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  const drawers={archive:'1992—2026 历史档案',growth:'单线生长履历',report:'阶段对比白皮书',save:'存档中心',network:'我的线网与调车',advanced:'进阶精修',finance:'城市资金账本'};
  return <>
  {g.menu?<StartMenu enter={enter} open={()=>navigate('archive')} onRestore={()=>restore('自动保存')}/>:c&&<>
-   <div className="atlas-top"><Clock/><LiveMetrics open={()=>navigate('finance')}/><div className="atlas-toolbar atlas-tools" data-atlas-chrome>
+   <div className="atlas-top"><Clock/><LiveMetrics open={()=>navigate('finance')} onCongestion={(id,point)=>{
+    navigate(null);showNetwork();useStore.getState().set({selection:{kind:'station',id}});safeFly(point,14.5);
+   }}/><div className="atlas-toolbar atlas-tools" data-atlas-chrome>
     <QuickSearch/><button aria-label={s.theme==='light'?'切换夜景':'切换日景'} data-testid="theme" onClick={toggleTheme}>{s.theme==='light'?<Moon size={17}/>:<Sun size={17}/>}</button>
-    <RenderControls/><button aria-label="打开收纳" aria-expanded={more} onClick={()=>setMore(!more)}><Layers3 size={18}/></button>
+    <LensControl/><RenderControls/><button aria-label="打开收纳" aria-expanded={more} onClick={()=>setMore(!more)}><Layers3 size={18}/></button>
    </div></div>
    {more&&<div className="atlas-card atlas-more">{(['archive','growth','report','save'] as const).map(k=><button key={k} onClick={()=>navigate(k)}>{drawers[k]}<ArrowRight size={15}/></button>)}<button onClick={()=>{saveSlot('自动保存');useCampaign.getState().set({menu:true});navigate(null);}}>返回主菜单</button></div>}
-   {m&&progress&&!paper&&<aside className="atlas-card atlas-mandate" data-atlas-chrome data-testid="mandate-card">
-    <header><span><Landmark size={15}/>历史使命</span><button aria-label={fold?'展开使命':'折叠使命'} onClick={()=>setFold(!fold)}>{fold?'+':'−'}</button></header>
-    <h2>{m.title}</h2>{!fold&&<>
-    <p>{m.background}</p>
+   {displayed&&!paper&&!selectedLine&&!depot&&!drawer&&<aside className="atlas-card atlas-mandate" data-atlas-chrome data-testid="mandate-card">
+    <header><span><Landmark size={15}/>历史使命</span><GradeBadge grade={rating(displayed).grade}/><button aria-label={fold?'展开使命':'折叠使命'} onClick={()=>setFold(!fold)}>{fold?'+':'−'}</button></header>
+    <h2>{displayed.title}</h2>{!fold&&<>
+    <MandateTimes rating={rating(displayed)} ring={displayed.id==='next'}/>
+    {m&&progress?<>{s.tool!=='build'&&<p>{m.background}</p>}
     <details className="atlas-targets"><summary>查看目标站区</summary>{m.targets.map(group=><p key={group.join('|')}>{group.join(' → ')}</p>)}</details>
     <div className="atlas-progress"><span>目标站区 {progress.connected}/{progress.required}</span><span>乘车 {Math.min(m.riders,progress.riders)}/{m.riders}</span></div>
-    <progress value={progress.connected} max={progress.required}/>
+    <progress aria-label="目标站区连通" value={progress.connected} max={progress.required}/>
     <small>{m.deadline.replace('-','.')} 考核 · 专项 {yuan(m.grant)} · 奖金 {yuan(m.reward)}</small>
-    <div className="atlas-actions"><button onClick={()=>{setChosen(null);focus();}}>定位走廊</button><button className="atlas-primary" data-testid="mandate-build" onClick={()=>build(m)}>动工修筑</button></div>{refs.length>1&&<select aria-label="切换使命参考线路" value={chosen?.id||''} onChange={e=>{const r=refs.find(r=>r.id===e.target.value)||null;setChosen(r);setReference(true);if(r)focus([r]);}}><option value="">全部使命走廊</option>{refs.map(r=><option value={r.id} key={r.id}>{r.name}</option>)}</select>}</>}
+    <div className="atlas-actions"><button onClick={()=>{setChosen(null);focus();}}>定位走廊</button><button className="atlas-primary" data-testid="mandate-build" onClick={()=>build(m)}>动工修筑</button></div>
+    {refs.length>1&&<select aria-label="切换使命参考线路" value={chosen?.id||''} onChange={e=>{const r=refs.find(r=>r.id===e.target.value)||null;setChosen(r);setReference(true);if(r)focus([r]);}}><option value="">全部使命走廊</option>{refs.map(r=><option value={r.id} key={r.id}>{r.name}</option>)}</select>}
+    {lastCompleted&&<div className="atlas-last-mandate"><small>{lastCompleted.title}</small><GradeBadge grade={rating(lastCompleted).grade}/></div>}
+    </>:<button className="atlas-list-button" onClick={()=>navigate('report')}>查看使命履历</button>}</>}
    </aside>}
    {selectedLine&&!drawer&&<AtlasDispatch key={selectedStation?.id||selectedLine.id} line={selectedLine} station={selectedStation} onClose={()=>useStore.getState().set({selection:null})}/>}
-   {depot&&!drawer&&<aside className="atlas-card atlas-dispatch"><header><b>{depot.name}</b><button onClick={()=>useStore.getState().set({selection:null})}>关闭</button></header><button onClick={()=>useStore.getState().set({tool:'depot-connect'})}>连接正线</button></aside>}
+   {depot&&!drawer&&<aside className="atlas-card atlas-dispatch" data-atlas-chrome><header><b>{depot.name}</b><button onClick={()=>useStore.getState().set({selection:null})}>关闭</button></header><button onClick={()=>useStore.getState().set({tool:'depot-connect'})}>连接正线</button>
+    {depot.connection?<TodInvestment id={depot.id} tiers={['depot']}/>:<small>接入运营正线后可开发车辆段上盖。</small>}
+   </aside>}
    {paper&&<aside className="atlas-card atlas-paper" data-atlas-chrome data-testid="opening-report"><header><span>通车史实印证简报</span><button aria-label="收起通车简报" onClick={()=>setPaper(null)}><X size={16}/></button></header><h2>{paper.title}</h2>
      {paper.reference?reportTable(paper.lines,paper.reference,'亲手建成','当年方案'):<p>{paper.lines.stations} 站 · {(paper.lines.meters/1000).toFixed(1)} km</p>}
      {paper.journey&&<p>从{paper.journey.from}到{paper.journey.to}，通勤估算 {paper.journey.ground} → {paper.journey.rail} 分钟。</p>}{paper.context&&<footer>{paper.context.slice(0,75)}</footer>}</aside>}
    <StoryBubble lookup={lookup}/>
-   <BuildRibbon openLine={openLine}/>
+   <BuildRibbon openLine={openLine} onNotice={setNotice}/>
    <nav className="atlas-toolbar atlas-dock" data-atlas-chrome aria-label="地图工具">
     <button className="atlas-build" aria-pressed={s.tool==='build'} data-testid="new-line" onClick={()=>build()}><Route size={18}/>亲手修地铁 <kbd>B</kbd></button>
     <button onClick={()=>navigate('network')}><TrainFront size={17}/>我的线网与调车</button>
@@ -257,17 +358,25 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  {drawer==='growth'&&<><label className="atlas-field">选择线路<select value={growthLine} onChange={e=>setGrowthLine(e.target.value)}>{[...new Set(history.records.map(lineKey))].map(n=><option key={n}>{n}</option>)}</select></label>
   {history.records.filter(r=>lineKey(r)===growthLine).map(r=><article className="atlas-growth" key={r.id}><time>{r.date}</time><h3>{r.name}</h3><p>{r.opening}</p><button onClick={()=>showOnMap(r)}>在地图查阅 <MapPin size={14}/></button></article>)}</>}
  {drawer==='report'&&report&&<><label className="atlas-field">史实断面<select value={compareYear} onChange={e=>setCompareYear(+e.target.value)}>{ERAS.map(e=><option key={e.year} value={e.year}>{e.year} · {e.title}</option>)}</select></label>
-  {reportTable(report.live,report.real)}<p>步行圈按站区 650 米内的建筑体量估算。运行用时为各线端到端用时合计。</p>
-  <h3>使命履历</h3>{MANDATES.filter(m=>c?.mandates?.granted[m.id]!==undefined).map(m=><p key={m.id}>{m.title} · {c?.mandates?.completed[m.id]!==undefined?'已完成':'建设中'}</p>)}</>}
+  {reportTable(report.live,report.real)}<p>步行圈按站区 650 米内的建筑体量估算。运行用时为各线端到端及环线单圈用时合计。</p>
+  <h3>使命履历</h3><small>当前运行用时 / 考核上限 · 银星和金星各追加 50% 奖金</small>
+  {MANDATES.filter(order=>c?.mandates?.granted[order.id]!==undefined).map(order=>{
+   const result=rating(order),awarded=c!.mandates?.awarded?.[order.id];
+   return <div className="atlas-mandate-record" key={order.id}><div><b>{order.title}</b><GradeBadge grade={result.grade}/></div>
+    <MandateTimes rating={result} ring={order.id==='next'}/>
+    {result.onTarget&&!result.paid&&<small>仍有出闸换乘</small>}{result.onTarget&&!result.clear&&<small>关联站候车达 750 人</small>}
+    {awarded&&awarded>result.grade&&<small>已结算至{MANDATE_GRADES[awarded]}</small>}
+   </div>;
+  })}</>}
  {drawer==='network'&&<><NetworkOverview onResume={()=>navigate(null)}/>{c?.network.lines.map(l=><button className="atlas-archive-row" key={l.id} onClick={()=>{navigate(null);useStore.getState().set({selection:{kind:'station',id:l.stations[0].id}});safeFly(l.stations[0].position);}}>调度 {l.name}</button>)}</>}
  {drawer==='advanced'&&<>
    <button className="atlas-list-button" onClick={()=>{navigate(null);toggleXRay();}}>X-Ray 站厅与配线</button>
-   <button className="atlas-list-button" onClick={()=>{navigate(null);showNetwork();useStore.getState().set({tool:'depot',depotDraft:[]});setNotice('点击圈定车辆段，Enter 闭合边界');}}>圈建车辆段</button>
+   <button className="atlas-list-button" onClick={()=>{navigate(null);showNetwork();useStore.getState().set({tool:'depot',depotDraft:[],depotLine:null});setNotice('点击圈定车辆段，Enter 闭合边界');}}>圈建车辆段</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);useOperations.getState().set({layer:'iso',followMode:false});setNotice('在地图点选起点，计算 15 / 30 / 45 分钟等时圈');}}>通勤等时圈</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);follow();setNotice('点击街区，跟随一位市民');}}>跟随一位市民</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);useOperations.getState().set({layer:'none',followMode:false});}}>清除分析图层</button>
  </>}
- {drawer==='finance'&&c&&<><h3>{c.infinite?'无限资金':yuan(c.cash)}</h3><p>城建债余额 {yuan(c.debt)}</p><button onClick={()=>useCampaign.getState().bond()}>发行城建债 · ¥100 亿</button>{c.entries.slice(-45).reverse().map((e,i)=><p className="atlas-ledger" key={i}><span>{e.label}</span><b>{e.amount>=0?'+':''}{e.amount.toFixed(2)} 亿</b></p>)}</>}
+ {drawer==='finance'&&c&&<Finance game={c}/>}
  {drawer==='save'&&<><label className="atlas-field">存档名称<input value={slot} onChange={e=>setSlot(e.target.value)}/></label><div className="atlas-actions"><button disabled={!slot.trim()||!c} onClick={()=>{try{saveSlot(slot.trim());setSlotTick(v=>v+1);setNotice('已保存 '+slot.trim());}catch(e){setNotice(String(e));}}}>保存至此槽位</button><button onClick={()=>file.current?.click()}>导入 JSON</button><button disabled={!c} onClick={()=>{
    if(!c)return;const data=new Blob([JSON.stringify({...c,clockProgress:useCampaign.getState().clockProgress})],{type:'application/json'}),url=URL.createObjectURL(data),a=document.createElement('a');
    a.href=url;a.download=(slot.trim()||'深圳')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

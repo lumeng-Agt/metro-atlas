@@ -28,14 +28,16 @@ fs.writeFileSync(path.join(pack,readmeName),[
  '完整解压后双击「开始游戏.cmd」，也可直接打开 ShenzhenSubwayBuilder 文件夹内的同名 exe。',
  '保留整个运行时目录。游戏无需安装、Node、服务器或网络。','',
  '深圳轨道史诗 · 从 1998 开始，或从真实断面接管。在持续运行的城市里手铺轨道，完成 22 项历史使命。',
- '2026+ 未来深圳 · 在同一局里查阅五期规划，继续亲手铺轨。',
+ '22 项使命可获铜、银、金星。运营改善后可补领奖金。',
+ '按 L 切换客流透镜。在调车卡配建车辆段、加密发车或开发 TOD。',
  '自由沙盒 · 无限资金，使用同一地图、建造与运营系统。','',
 ].join('\r\n'));
+fs.copyFileSync(path.join(root,'README.md'),path.join(pack,'README.md'));
 const archive=path.join(pack,'ShenzhenSubwayBuilder-v'+version+'-win-x64.zip');
 const filesToShip=fs.readdirSync(target,{withFileTypes:true})
  .filter(entry=>!['.runtime','saves'].includes(entry.name))
  .flatMap(entry=>entry.isDirectory()?files(path.join(target,entry.name)):[path.join(target,entry.name)]);
-const all=filesToShip.concat(path.join(pack,launcherName),path.join(pack,readmeName));
+const all=filesToShip.concat(path.join(pack,launcherName),path.join(pack,readmeName),path.join(pack,'README.md'));
 const manifest=path.join(root,'.cache','portable-files.json');
 fs.mkdirSync(path.dirname(manifest),{recursive:true});
 fs.rmSync(archive+'.tmp',{force:true});

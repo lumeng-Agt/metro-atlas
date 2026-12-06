@@ -1,0 +1,95 @@
+{
+  "version": "3.1.0",
+  "checks": [
+    "使用当前使命线名并提供 32 个候选",
+    "建造客流与老街史实位于同一张悬停卡",
+    "建线悬停 净地图可见 ≥85%（86.5%）",
+    "改名后继续落站",
+    "历史剧本与 OD 透镜 净地图可见 ≥85%（88.8%）",
+    "L 循环可绘制 OD、载客率、30 分钟等时圈及图例",
+    "关闭透镜后图例与图层清空",
+    "实客流候车达到 720 人，告警跳转至瓶颈站调车",
+    "调车及站点 TOD 净地图可见 ≥85%（85.0%）",
+    "增购列车按 ¥0.35 亿入账",
+    "实机一键车辆段扩容 12 个列位，并提供手绘入口",
+    "便民商业补差升级枢纽，已接轨车辆段可投资上盖",
+    "资金账本显示授信、利率和分项收支",
+    "阶段白皮书显示评级徽章、运行实测与基准",
+    "15 号线 24 站原位盾构合龙",
+    "全网运营与新线施工预览 净地图可见 ≥85%（86.7%）",
+    "施工拖动达到 90 FPS，P95 帧内工作低于 8ms",
+    "地图与运营 Worker 无运行错误",
+    "独立免安装 ZIP 全文件 CRC 与解压通过",
+    "解压后运行 ShenzhenSubwayBuilder.exe，离线修轨通车",
+    "解压后运行 开始游戏.cmd，离线修轨通车",
+    "零外网请求、零运行报错"
+  ],
+  "shots": [
+    "01-build-story-and-line-name.png",
+    "02-od-lens.png",
+    "03-load-lens.png",
+    "04-iso30-lens.png",
+    "05-peak-congestion.png",
+    "06-community-tod.png",
+    "07-hub-tod.png",
+    "07b-connected-depot.png",
+    "08-depot-supercity.png",
+    "09-credit-and-cash-flow.png",
+    "10-mandate-whitepaper.png",
+    "11-cross-bay-shield.png",
+    "12-ring-in-service.png",
+    "13-portable-exe.png",
+    "14-portable-cmd.png"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "mapCoverage": [
+    {
+      "scene": "建线悬停",
+      "share": 0.8652143205915178
+    },
+    {
+      "scene": "历史剧本与 OD 透镜",
+      "share": 0.8878760273213289
+    },
+    {
+      "scene": "调车及站点 TOD",
+      "share": 0.8502666464046555
+    },
+    {
+      "scene": "全网运营与新线施工预览",
+      "share": 0.8671620716470845
+    }
+  ],
+  "performance": [
+    {
+      "fps": 192.92854642343082,
+      "p95CpuMs": 5.699999995529652,
+      "frames": 497
+    }
+  ],
+  "portable": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "startMs": 2644
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "startMs": 1888
+    }
+  ],
+  "completed": true,
+  "display": {
+    "refreshHz": 240,
+    "scale": 1
+  },
+  "viewport": [
+    1600,
+    980
+  ],
+  "archive": {
+    "entries": 706,
+    "bytes": 166586131,
+    "sha256": "a26e0c7f9be2678844a39e8e8c51bd947d3d3808a07d68c8026258d7df211efe"
+  }
+}

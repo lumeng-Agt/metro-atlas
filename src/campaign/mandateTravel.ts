@@ -1,0 +1,168 @@
+import {curve,distance,paidTransfers,transferKey,isLoop} from '../engine';
+import {expressStop,runningTime,scheduleError} from '../simulation/kernel';
+import {defaultSchedule,type Schedule} from '../simulation/types';
+import type {Blueprint,HistoryStation,Line,Station} from '../types';
+
+interface Edge {to:number;via:number[];seconds:number;transfer?:boolean;paid?:boolean}
+interface Journey {seconds:number;stations:Set<number>;paid:boolean}
+interface RailGraph {stations:Station[];lines:number[];edges:Edge[][];loops:{indices:number[];seconds:number}[]}
+export interface MandateJourney {minutes:number[];paid:boolean;stationIds:string[]}
+
+function service(line:Line,reverse:boolean,express:boolean){
+ const loop=isLoop(line);
+ const count=line.stations.length;
+ const order=Array.from({length:count},(_,i)=>reverse?count-1-i:i);
+ if(loop)order.push(order[0]);
+ const sections=order.slice(1).map((to,i)=>curve(line,line.segments[reverse?
+  (order[i]+count-1)%count:order[i]]));
+ const stops=order.map((index,i)=>!express||i===order.length-1||expressStop(line.stations[index],i));
+ const speeds=order.map((_,i)=>stops[i]?0:Math.min(sections[i-1].speed,sections[i].speed)/3.6);
+ // A short block can limit the speed into the next one, even with no stop.
+ for(let i=1;i<speeds.length;i++)speeds[i]=Math.min(speeds[i],Math.sqrt(speeds[i-1]**2+1.8*sections[i-1].length));
+ for(let i=speeds.length-2;i>=0;i--)speeds[i]=Math.min(speeds[i],Math.sqrt(speeds[i+1]**2+1.8*sections[i].length));
+ const arcs:{from:number;via:number[];seconds:number}[]=[];
+ let start=0,seconds=0;
+ for(const [i,section] of sections.entries()){
+  seconds+=runningTime(section.length,section.speed,speeds[i],speeds[i+1]);
+  if(!stops[i+1])continue;
+  arcs.push({from:order[start],via:order.slice(start+1,i+2),seconds:seconds+25});
+  start=i+1;
+  seconds=0;
+ }
+ return {arcs,seconds:arcs.reduce((sum,arc)=>sum+arc.seconds,0)};
+}
+
+function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>):RailGraph{
+ const graph:RailGraph={stations:[],lines:[],edges:[],loops:[]};
+ for(const [i,line] of bp.lines.entries()){
+  const schedule={...defaultSchedule(line.id),cars:line.formation==='8A'?8:6,...schedules.find(s=>s.lineId===line.id)};
+  if(line.stations.length<2||inactive.has(line.id)||!schedule.purchased||scheduleError(bp,line,schedule))continue;
+  const start=graph.stations.length;
+  graph.stations.push(...line.stations);
+  graph.lines.push(...line.stations.map(()=>i));
+  graph.edges.push(...line.stations.map(()=>[] as Edge[]));
+  let best=Infinity;
+  for(const reverse of [false,true])for(const express of schedule.express?[false,true]:[false]){
+   const run=service(line,reverse,express);
+   for(const arc of run.arcs){
+    const via=arc.via.map(index=>start+index);
+    graph.edges[start+arc.from].push({to:via.at(-1)!,via,seconds:arc.seconds});
+   }
+   best=Math.min(best,run.seconds);
+  }
+  if(isLoop(line))graph.loops.push({indices:line.stations.map((_,i)=>start+i),seconds:best});
+ }
+ const paidLinks=paidTransfers(bp);
+ for(const [from,a] of graph.stations.entries())for(let to=from+1;to<graph.stations.length;to++){
+  if(graph.lines[from]===graph.lines[to])continue;
+  const b=graph.stations[to],gap=distance(a.position,b.position);
+  if(gap>900)continue;
+  const paidLength=paidLinks.get(transferKey(a.id,b.id))?.length,paid=paidLength!==undefined;
+  const length=paidLength??gap*1.35+120;
+  const seconds=length/1.25+(paid?30:180);
+  graph.edges[from].push({to,via:[to],seconds,transfer:true,paid});
+  graph.edges[to].push({to:from,via:[from],seconds,transfer:true,paid});
+ }
+ return graph;
+}
+
+function targetZones(graph:RailGraph,targets:HistoryStation[]){
+ return targets.map(target=>{
+  const nearby=graph.stations.flatMap((s,i)=>distance(s.position,target.position)<=650?[i]:[]);
+  const named=nearby.filter(i=>graph.stations[i].name===target.name.replace('皇岗（今福田口岸）','福田口岸'));
+  return new Set(named.length?named:nearby);
+ });
+}
+
+function railJourney(graph:RailGraph,zones:Set<number>[]):Journey|undefined{
+ const n=graph.stations.length,full=zones.length;
+ if(zones.some(zone=>!zone.size))return;
+ const size=full*n*2,cost=new Float64Array(size).fill(Infinity),previous=new Int32Array(size).fill(-1);
+ const done=new Uint8Array(size),incoming:Edge[]=[];
+ const pending=new Set<number>();
+ const id=(stop:number,stage:number,rail:number)=>(stage-1)*n*2+stop*2+rail;
+ for(const stop of zones[0]){const state=id(stop,1,0);cost[state]=0;pending.add(state);}
+ while(pending.size){
+  let state=-1;
+  for(const candidate of pending)if(state<0||cost[candidate]<cost[state])state=candidate;
+  pending.delete(state);
+  done[state]=1;
+  const stage=Math.floor(state/(n*2))+1,stop=Math.floor(state/2)%n,railed=state%2;
+  if(stage===full&&railed){
+   const stations=new Set<number>([stop]);
+   let paid=true;
+   for(let i=state;previous[i]>=0;i=previous[i]){
+    const edge=incoming[i];
+    edge.via.forEach(v=>stations.add(v));
+    stations.add(Math.floor(previous[i]/2)%n);
+    if(edge.transfer&&!edge.paid)paid=false;
+   }
+   return {seconds:Math.max(0,cost[state]-25),stations,paid};
+  }
+  for(const edge of graph.edges[stop]){
+   let nextStage=stage;
+   for(const node of edge.via){
+    if(nextStage>=full||!zones[nextStage].has(node))continue;
+    // Endpoints require a passenger stop. A fast train may pass a waypoint.
+    if(nextStage<full-1||node===edge.to)nextStage++;
+   }
+   const next=id(edge.to,nextStage,edge.transfer?railed:1);
+   const seconds=cost[state]+edge.seconds;
+   if(done[next]||seconds>=cost[next])continue;
+   cost[next]=seconds;previous[next]=state;incoming[next]=edge;pending.add(next);
+  }
+ }
+}
+
+function paidHub(graph:RailGraph,zone:Set<number>,used:Set<number>){
+ const byName=new Map<string,number[]>();
+ for(const node of zone){
+  const name=graph.stations[node].name;
+  byName.set(name,[...(byName.get(name)||[]),node]);
+ }
+ for(const members of byName.values()){
+  if(new Set(members.map(i=>graph.lines[i])).size<2||!members.some(i=>used.has(i)))continue;
+  const connected=new Set<number>(),frontier=[members[0]];
+  for(const node of frontier){
+   if(connected.has(node))continue;
+   connected.add(node);
+   for(const edge of graph.edges[node])if(edge.transfer&&edge.paid&&members.includes(edge.to))frontier.push(edge.to);
+  }
+  if(!members.every(node=>connected.has(node)))return false;
+  members.forEach(node=>used.add(node));
+ }
+ return true;
+}
+
+interface CachedRoutes {graph:RailGraph;routes:Map<string,MandateJourney>}
+const cache=new WeakMap<Blueprint,Map<string,CachedRoutes>>();
+export function assessMandateTravel(bp:Blueprint,key:string,targets:HistoryStation[][],
+ schedules:Schedule[]=[],inactive:ReadonlySet<string>=new Set(),ring=false):MandateJourney{
+ const mode=JSON.stringify([schedules,[...inactive].sort()]);
+ let modes=cache.get(bp);
+ if(!modes){modes=new Map();cache.set(bp,modes);}
+ let cached=modes.get(mode);
+ if(!cached){
+  cached={graph:makeGraph(bp,schedules,inactive),routes:new Map()};
+  // A dispatch edit only needs the current service graph.
+  modes.clear();modes.set(mode,cached);
+ }
+ const previous=cached.routes.get(key);
+ if(previous)return previous;
+ const {graph}=cached,minutes:number[]=[],used=new Set<number>();
+ let paid=true;
+ for(const targetsOfCorridor of targets){
+  const zones=targetZones(graph,targetsOfCorridor);
+  const loop=ring?graph.loops.filter(loop=>zones.every(zone=>loop.indices.some(i=>zone.has(i))))
+   .sort((a,b)=>a.seconds-b.seconds)[0]:undefined;
+  const journey=ring?(loop&&{seconds:loop.seconds,stations:new Set(loop.indices),paid:true}):railJourney(graph,zones);
+  minutes.push(journey?journey.seconds/60:Infinity);
+  if(!journey){paid=false;continue;}
+  if(!journey.paid)paid=false;
+  for(const zone of zones)if(!paidHub(graph,zone,journey.stations))paid=false;
+  journey.stations.forEach(i=>used.add(i));
+ }
+ const result={minutes,paid,stationIds:[...used].map(i=>graph.stations[i].id)};
+ cached.routes.set(key,result);
+ return result;
+}

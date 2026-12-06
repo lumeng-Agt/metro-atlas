@@ -2,13 +2,13 @@ import {OPENING_MS} from './campaign/model';
 import {useReference} from './campaign/reference';
 import type {Map as MLMap,GeoJSONSource,MapMouseEvent} from 'maplibre-gl';
 import type {Feature,FeatureCollection} from 'geojson';
-import type {Point} from './types';
+import type {HistoryStation,Point} from './types';
 import {useStore} from './store';
 import {useCampaign} from './campaign/state';
-import {curve,distance,offset,stationPolygon} from './engine';
+import {curve,distance,offset,stationPolygon,isLoop} from './engine';
 import {stationPreview,WALK_RADIUS} from './smartPreview';
 import {litFootprints} from './buildingFootprints';
-export interface HoverHint {x:number;y:number;message:string;detail:string;blocked:boolean;transfer:boolean;rubber?:{x:number;y:number;text:string}}
+export interface HoverHint {x:number;y:number;message:string;detail:string;blocked:boolean;transfer:boolean;reference?:HistoryStation;rubber?:{x:number;y:number;text:string}}
 export function attachSmartPreview(map:MLMap,hint:(v:HoverHint|null)=>void,positionHint:(v:HoverHint)=>void){
  const empty:FeatureCollection={type:'FeatureCollection',features:[]};
  for(const id of ['smart-preview','opening-flow','smart-lit-buildings'])map.addSource(id,{type:'geojson',data:empty,maxzoom:id==='smart-lit-buildings'?13:12,buffer:16,tolerance:.2});
@@ -30,7 +30,8 @@ export function attachSmartPreview(map:MLMap,hint:(v:HoverHint|null)=>void,posit
  const reset=()=>{if(visible){source('smart-preview',[]);hint(null);visible=false;lastHint='';}if(lit){lit=false;litAt=null;source('smart-lit-buildings',[]);}};
  const refresh=()=>{
  const s=useStore.getState(),g=useCampaign.getState();if(s.tool!=='build'||!pointer||g.opening||g.menu){reset();return;}
- const active=s.blueprint.lines.find(l=>l.id===s.activeLine),v=stationPreview({...s.blueprint,lines:[...(g.game?.network.lines||[]),...s.blueprint.lines]},pointer,active,active?.formation||s.formation,g.game?.year||s.year,s.preferNewLine,s.buildMethod,!!g.game?.mandates||!!g.game?.infinite),color=v.reason?'#ec9c9f':v.target?'#90ffd1':active?.color||s.color;
+ const active=s.blueprint.lines.find(l=>l.id===s.activeLine);if(active&&isLoop(active)){reset();return;}
+ const v=stationPreview({...s.blueprint,lines:[...(g.game?.network.lines||[]),...s.blueprint.lines]},pointer,active,active?.formation||s.formation,g.game?.year||s.year,s.preferNewLine,s.buildMethod,!!g.game?.mandates||!!g.game?.infinite),color=v.reason?'#ec9c9f':v.target?'#90ffd1':active?.color||s.color;
  const features=[geo('Polygon',[stationPolygon(v.station)],{kind:'station',color})];
  if(!v.reason){features.push(geo('Polygon',[Array.from({length:65},(_,i)=>offset(v.position,Math.cos(i/64*Math.PI*2)*WALK_RADIUS,Math.sin(i/64*Math.PI*2)*WALK_RADIUS))],{kind:'walk'}));
  if(!litAt||distance(litAt,v.position)>24){
@@ -38,11 +39,11 @@ export function attachSmartPreview(map:MLMap,hint:(v:HoverHint|null)=>void,posit
  }
  }else if(lit){lit=false;litAt=null;source('smart-lit-buildings',[]);}
  if(v.target&&!v.reason)features.push(geo('Point',v.position,{kind:'transfer'}));
- let rubber:HoverHint['rubber'];if(v.rubber){features.push(geo('LineString',v.rubber.points,{kind:'rubber',color}));const q=map.project(v.rubber.points[32]);rubber={x:q.x,y:q.y,text:'+'+(v.rubber.length/1000).toFixed(1)+' km · 约 ¥'+v.rubber.cost.toFixed(1)+' 亿'};}
+ let rubber:HoverHint['rubber'];if(v.rubber){features.push(geo('LineString',v.rubber.points,{kind:'rubber',color}));const q=map.project(v.rubber.points[32]);rubber={x:q.x,y:q.y,text:(v.rubber.reason==='跨湾海底盾构'?'跨湾海底盾构 · ':'')+'+'+(v.rubber.length/1000).toFixed(1)+' km · 约 ¥'+v.rubber.cost.toFixed(1)+' 亿'};}
  source('smart-preview',features);const q=map.project(v.position),width=map.getContainer().clientWidth,height=map.getContainer().clientHeight;
  const hintX=Math.max(180,Math.min(width-190,q.x)),hintY=Math.max(150,Math.min(height-240,q.y-64));if(rubber&&Math.abs(rubber.x-hintX)<270&&rubber.y+20>hintY-85&&rubber.y+20<hintY+10)rubber.y=hintY+8;
- const value:HoverHint={x:hintX,y:hintY,message:v.extension?'↗ 点击顺延【'+v.extension.line.name+'】（贯通运营）':v.message,detail:'📍 '+v.area.text+' · '+(v.reason?'移向陆地上的发光楼群即可继续':v.target?'⇄ 与【'+v.target.name+'】共站换乘':v.road?'顺路设站 · 零拆迁费':'深埋地下设站 · 零拆迁费'),blocked:!!v.reason,transfer:!!v.target,rubber};
- positionHint(value);const key=[value.message,value.detail,value.blocked,value.transfer,rubber?.text].join('|');if(key!==lastHint){lastHint=key;hint(value);}visible=true;
+ const value:HoverHint={x:hintX,y:hintY,message:v.extension?'↗ 点击顺延【'+v.extension.line.name+'】（贯通运营）':v.message,detail:'📍 '+v.area.text+' · '+(v.reason?'移向陆地上的发光楼群即可继续':v.target?'⇄ 与【'+v.target.name+'】共站换乘':v.road?'顺路设站 · 零拆迁费':'深埋地下设站 · 零拆迁费'),blocked:!!v.reason,transfer:!!v.target,reference:v.reference,rubber};
+ positionHint(value);const key=[value.message,value.detail,value.blocked,value.transfer,value.reference?.id,rubber?.text].join('|');if(key!==lastHint){lastHint=key;hint(value);}visible=true;
  };
  const schedule=()=>{dirty=true;if(!frame)frame=requestAnimationFrame(draw);};
  const move=(e:MapMouseEvent)=>{pointer=[e.lngLat.lng,e.lngLat.lat];screen=[e.point.x,e.point.y];if(!processed||Math.hypot(screen[0]-processed[0],screen[1]-processed[1])>=3)schedule();};const leave=()=>{pointer=null;screen=null;processed=null;dirty=false;reset();};

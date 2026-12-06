@@ -43,31 +43,34 @@ export const isInsideShenzhenMainland = index(geometry.mainland as Polygon[]);
 export const isInsideShenzhenAdministration = index(geometry.administrative as Polygon[]);
 export const isBuildableRoadName = (name: string) => !bannedRoad.test(name);
 
-const coastByLongitude = new Map<number, [Point,Point][]>();
-for(const polygon of geometry.mainland as Polygon[]) for(const ring of polygon){
-  for(let i=1;i<ring.length;i++){
-    const a=ring[i-1],b=ring[i];
-    for(let x=Math.floor(Math.min(a[0],b[0])*500);x<=Math.floor(Math.max(a[0],b[0])*500);x++){
-      const edges=coastByLongitude.get(x)||[];
-      edges.push([a,b]);
-      coastByLongitude.set(x,edges);
-    }
+function indexEdges(polygons:Polygon[]){
+ const buckets=new Map<number,[Point,Point][]>();
+ for(const polygon of polygons)for(const ring of polygon)for(let i=1;i<ring.length;i++){
+  const a=ring[i-1],b=ring[i];
+  for(let x=Math.floor(Math.min(a[0],b[0])*500);x<=Math.floor(Math.max(a[0],b[0])*500);x++){
+   const edges=buckets.get(x)||[];
+   edges.push([a,b]);
+   buckets.set(x,edges);
   }
+ }
+ return buckets;
 }
+const coastByLongitude=indexEdges(geometry.mainland as Polygon[]);
+const administrationByLongitude=indexEdges(geometry.administrative as Polygon[]);
 function cross(a:Point,b:Point,c:Point){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
 
 export function tracksCross(a:Point,b:Point,c:Point,d:Point) {
   return cross(a,b,c)*cross(a,b,d)<0 && cross(c,d,a)*cross(c,d,b)<0;
 }
 
-export function trackInsideShenzhen(points: Point[]) {
+function trackInside(points:Point[],contains:(p:Point)=>boolean,boundaries:Map<number,[Point,Point][]>) {
   return points.every((point, i) => {
-    if (!isInsideShenzhenMainland(point)) return false;
+    if (!contains(point)) return false;
     if (!i) return true;
     const previous=points[i-1],south=Math.min(previous[1],point[1]),north=Math.max(previous[1],point[1]);
     const left=Math.min(previous[0],point[0]),right=Math.max(previous[0],point[0]);
     for(let x=Math.floor(left*500);x<=Math.floor(right*500);x++){
-      for(const [a,b] of coastByLongitude.get(x)||[]){
+      for(const [a,b] of boundaries.get(x)||[]){
         if(Math.max(a[1],b[1])<south||Math.min(a[1],b[1])>north)continue;
         if(tracksCross(previous,point,a,b))return false;
       }
@@ -75,3 +78,6 @@ export function trackInsideShenzhen(points: Point[]) {
     return true;
   });
 }
+
+export const trackInsideShenzhen=(points:Point[])=>trackInside(points,isInsideShenzhenMainland,coastByLongitude);
+export const trackInsideShenzhenAdministration=(points:Point[])=>trackInside(points,isInsideShenzhenAdministration,administrationByLongitude);

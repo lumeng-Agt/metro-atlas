@@ -108,3 +108,27 @@
 .atlas-targets{font-size:11px;color:var(--atlas-dim)}
 .atlas-targets summary{cursor:pointer;color:var(--atlas-accent)}
 .atlas-targets p{margin-top:5px}
+
+.atlas-tools .atlas-lens{display:flex;align-items:center;gap:5px;padding:0 4px;font-size:11px;white-space:nowrap}
+.atlas-lens select,.atlas-ribbon .atlas-line-name{border:1px solid var(--atlas-edge);border-radius:7px;background:var(--atlas-soft);padding:6px;font-size:12px}
+.atlas-ribbon .atlas-line-name{width:91px}
+.atlas-lens-legend{position:fixed;bottom:27px;left:18px;max-width:calc(50vw - 256px);background:var(--atlas-paper);border:1px solid var(--atlas-edge);border-radius:7px;padding:5px 8px;font-size:11px;line-height:1.35;pointer-events:none}
+.atlas-live .atlas-congestion{background:#b44c2219;color:var(--atlas-copper);font-size:11px;padding:5px 7px}
+.atlas-congestion small{color:inherit;white-space:nowrap}
+.atlas-card .atlas-grade{font-weight:650;letter-spacing:0;color:var(--atlas-ink);white-space:nowrap;font-size:11px;border-radius:5px;padding:2px 6px;background:var(--atlas-soft)}
+.atlas-card .grade-1{color:#6e371d;background:#efcfb3}
+.atlas-card .grade-2{color:#273c4d;background:#dce7ee}
+.atlas-card .grade-3{color:#6f4500;background:#f8db8e}
+.atlas-mandate-times{display:grid;gap:3px;font-size:11px;color:var(--atlas-dim);font-variant-numeric:tabular-nums}
+.atlas-last-mandate,.atlas-mandate-record>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.atlas-mandate-record{display:grid;gap:5px;padding:8px 0;border-bottom:1px solid var(--atlas-edge);font-size:12px}
+.atlas-mandate{gap:5px;padding:10px 13px;width:260px}
+.atlas-dispatch{max-height:min(480px,calc(100vh - 201px));overflow:auto;gap:7px}
+.dispatch-storage{font-variant-numeric:tabular-nums}
+.dispatch-tod,.dispatch-depots[open]{display:grid;gap:4px}
+.dispatch-depots button,.dispatch-tod button{justify-content:flex-start;min-height:28px;padding:5px 7px;font-size:11px;max-width:100%;white-space:normal;text-align:left}
+.dispatch-depots button{margin-top:4px;width:100%}
+.atlas-app .station-hover .build-hover-story{max-width:285px;white-space:normal;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media(max-width:1200px){.atlas-lens-legend{bottom:82px;max-width:calc(100vw - 300px)}.atlas-tools .atlas-lens{gap:2px}.atlas-tools .atlas-lens select{max-width:91px}}
+
+@media(max-width:1200px){.atlas-mandate{width:225px}.atlas-ribbon{max-width:calc(100vw - 40px);flex-wrap:wrap}.atlas-app .atlas-mandate>p{display:none}}

@@ -37,5 +37,5 @@ export default function App(){
  },[]);
  if(error)return <div className="fatal"><h1>城市图集未能打开</h1><p>{error}</p></div>;
  if(!data)return <div className="atlas-loading"><h1>在深圳，铺开一座城市</h1><p>读取本地城市图集</p></div>;
- return <div className={'app atlas-app '+theme}><MapView history={data.history}/><Atlas history={data.history} spatial={data.spatial}/></div>;
+ return <div className={'app atlas-app '+theme}><MapView history={data.history} spatial={data.spatial}/><Atlas history={data.history} spatial={data.spatial}/></div>;
 }

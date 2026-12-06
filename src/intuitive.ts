@@ -1,5 +1,5 @@
 import type {Blueprint,Line,Point,Station} from './types';
-import {distance,curve,defaultExits,uid,depotSite,offset} from './engine';
+import {distance,curve,defaultExits,uid,depotSite,offset,isLoop} from './engine';
 
 export const MONTH_SECONDS=45;
 export function clockStep(progress:number,simulatedSeconds:number){const total=progress+Math.max(0,simulatedSeconds)/(MONTH_SECONDS*60);return {months:Math.floor(total),progress:total-Math.floor(total)};}
@@ -25,6 +25,7 @@ export function commission(live:Blueprint,built:Blueprint):Blueprint {
   const extension=line.extension,target=next.lines.find(l=>l.id===extension?.lineId);
   if(!extension){next.lines.push(structuredClone(line));continue;}
   if(!target)throw Error('延伸线路已不存在');
+  if(isLoop(target))throw Error('闭环线路没有延伸终点');
   const anchor=line.stations[0],end=extension.prepend?target.stations[0]:target.stations.at(-1);
   if(!anchor||end?.id!==extension.stationId||distance(anchor.position,end.position)>1||line.formation!==target.formation)throw Error('延伸终点已变化，请重新规划');
   remap.set(anchor.id,end.id);

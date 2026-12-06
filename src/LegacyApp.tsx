@@ -68,7 +68,7 @@ export default function App(){
   {(hud==='build'||hud==='history')&&!s.selection&&!operations.panel&&!operations.followMode&&campaign.panel==='none'&&<aside className={'left-panel glass '+(hud==='build'?'network-drawer':'')}><button className="panel-close" aria-label="关闭工坊" onClick={()=>setHud('none')}><X size={16}/></button>
    <div className="tabs"><button className={hud==='build'?'active':''} onClick={()=>setHud('build')}><Route size={15}/>线路工坊</button><button className={hud==='history'?'active':''} onClick={()=>setHud('history')}><Landmark size={15}/>史实档案</button></div>
    {hud==='build'?<>
-    <div className="network-heading"><small>SHENZHEN RAIL NETWORK</small><h2>线网总览</h2><p>运营与蓝图，尽在一处。</p><button className="primary" onClick={s.newLine}>+ 规划新线路</button></div>
+    <div className="network-heading"><small>SHENZHEN RAIL NETWORK</small><h2>线网总览</h2><p>运营与蓝图，尽在一处。</p><button className="primary" onClick={()=>s.newLine()}>+ 规划新线路</button></div>
     <NetworkOverview/>
     <div className="left-bottom"><span className="live-dot"/>蓝图自动保存在本机<small>每次编辑，自动保存</small></div>
    </>:<>

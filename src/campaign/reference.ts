@@ -23,10 +23,12 @@ export function setReferenceAlignments(data:ArchivedAlignments){
 }
 
 export function referencePath(record:HistoryRecord){
-  return record.stations.flatMap((st,i)=>{
+  const path=record.stations.flatMap((st,i)=>{
     if(!i)return [st.position];
     const previous=record.stations[i-1];
     const alignment=archivedSegments.get(previous.id+'|'+st.id);
     return alignment?[...alignment.slice(1,-1),st.position]:[st.position];
   });
+  if(record.id==='sz-line15-build:0'&&path.length>2)path.push(path[0]);
+  return path;
 }

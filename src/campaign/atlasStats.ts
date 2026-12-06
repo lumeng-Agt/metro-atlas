@@ -1,4 +1,4 @@
-import {curve,distance,nearbyBuildings} from '../engine';
+import {curve,distance,isLoop,nearbyBuildings} from '../engine';
 import {runningTime} from '../simulation/kernel';
 import type {Line,Point} from '../types';
 
@@ -26,8 +26,13 @@ export function journeyEstimate(line:Line){
   if(!from||!to)return null;
   const a:Point=from.position,b:Point=to.position;
   const ground=Math.ceil(distance(a,b)*1.35/(25/3.6)*1.35/60+8);
-  const rail=Math.ceil(line.segments.reduce((sum,seg)=>{
-    const track=curve(line,seg);return sum+(runningTime(track.length,track.speed)+25)/60;
-  },6));
+  const endToEnd=(segments:Line['segments'])=>segments.reduce((sum,seg)=>{
+    const track=curve(line,seg);
+    return sum+runningTime(track.length,track.speed)+25;
+  },0);
+  const seconds=isLoop(line)
+    ?Math.min(endToEnd(line.segments.slice(0,-1)),endToEnd(line.segments.slice(-1)))
+    :endToEnd(line.segments);
+  const rail=Math.ceil(Math.max(0,seconds-25)/60+6);
   return {from:from.name,to:to.name,ground,rail};
 }
