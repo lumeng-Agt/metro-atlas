@@ -146,7 +146,7 @@ function Finance({game}:{game:Campaign}){
   }}>应用到全部运营线路</button>
   {applied&&<small role="status">已统一全网票价。各线仍可独立设价。</small>}
   <h3>预计月度经营收支</h3>
-  {rows.map(([label,amount])=><p className="atlas-ledger" key={label}><span>{label}</span><b>{signed(amount)}</b></p>)}
+  {rows.map(([label,amount])=><p className="atlas-ledger" key={label} title={label==='票款'?'开班时结合已选轨道行程与实际登车票款估算，90 分钟后仅使用实收样本。':undefined}><span>{label}</span><b>{signed(amount)}</b></p>)}
   <h3>近期流水</h3>
   {game.entries.slice(-45).reverse().map((e,i)=><p className="atlas-ledger" key={i}><span>{e.label}</span><b>{signed(e.amount)}</b></p>)}
  </>;

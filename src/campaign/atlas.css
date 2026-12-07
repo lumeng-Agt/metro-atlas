@@ -16,9 +16,10 @@
 .atlas-clock time{font-size:15px;font-weight:700;padding:0 10px;white-space:nowrap;color:var(--atlas-accent)}
 .atlas-clock button{min-width:34px;border-radius:30px}
 .atlas-clock .atlas-next{border-left:1px solid var(--atlas-edge);border-radius:6px;padding-left:10px}
-.atlas-live{gap:12px;padding:4px 12px;font-variant-numeric:tabular-nums}
+.atlas-live{gap:8px;padding:3px 8px;font-variant-numeric:tabular-nums}
 .atlas-live>div,.atlas-live>button{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px;text-align:left}
-.atlas-live>div{padding:0 5px 0 13px;border-left:1px solid var(--atlas-edge)}
+.atlas-live>button{padding:5px 7px}
+.atlas-live>div{padding:0 4px 0 9px;border-left:1px solid var(--atlas-edge)}
 .atlas-live small{display:block;font-size:10px;color:var(--atlas-dim);font-weight:450;margin-top:1px}
 .atlas-tools .quick-search>button{min-height:36px;padding:8px;border:0;background:transparent}
 .atlas-tools .quick-search>button span,.atlas-tools .quick-search>button kbd{display:none}

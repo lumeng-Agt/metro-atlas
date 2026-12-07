@@ -32,11 +32,11 @@ export interface Tod {id:string;stationId:string;tier:TodTier;name:string;positi
 export interface Campaign {version:3;mandates?:MandateProgress;clockProgress?:number;guideDismissed?:boolean;pulse?:PulseObservation;objectives:ObjectiveProgress;year:number;month:number;cash:number;openingCash:number;infinite:boolean;debt:number;entries:Entry[];network:Blueprint;drafts:{A:Blueprint;B:Blueprint};active:'A'|'B';projects:Project[];tod:Tod[];grants:number[];brief:number|null;schedules:Schedule[];operatingHour:number}
 export function newCampaign(h:HistoryData,year:number):Campaign {const era=ERAS.find(e=>e.year===year)||ERAS.filter(e=>e.year<=year).at(-1)||ERAS[0];return {version:3,objectives:{...emptyProgress(),claimed:OBJECTIVES.filter(o=>o.year<(year>=2022?2022:year>=2016?2016:year>=2011?2011:1998)).map(o=>o.id)},year,month:year===2026?9:11,cash:era.grant,openingCash:era.grant,infinite:false,debt:0,entries:[],network:snapshot(h,year),drafts:{A:blank(),B:blank()},active:'A',projects:[],tod:[],grants:[...new Set([year,...[1998,2005,2011,2016,2022].filter(y=>y<=year)])],brief:year===1998?null:year,schedules:[],operatingHour:0};}
 const takeovers:Record<number,{cash:number;debt:number;hubs:string[]}>={
- 2004:{cash:210,debt:.45,hubs:['罗湖','会展中心']},
- 2011:{cash:280,debt:.48,hubs:['罗湖','深圳北站','少年宫','世界之窗']},
- 2016:{cash:360,debt:.50,hubs:['罗湖','深圳北站','车公庙','后海','机场']},
- 2022:{cash:440,debt:.54,hubs:['罗湖','深圳北站','车公庙','后海','机场','岗厦北','大运']},
- 2026:{cash:520,debt:.56,hubs:['罗湖','深圳北站','车公庙','后海','机场','岗厦北','大运','会展城']},
+ 2004:{cash:210,debt:.27,hubs:['罗湖','会展中心']},
+ 2011:{cash:280,debt:.31,hubs:['罗湖','深圳北站','少年宫','世界之窗']},
+ 2016:{cash:360,debt:.33,hubs:['罗湖','深圳北站','车公庙','后海','机场']},
+ 2022:{cash:440,debt:.34,hubs:['罗湖','深圳北站','车公庙','后海','机场','岗厦北','大运']},
+ 2026:{cash:520,debt:.345,hubs:['罗湖','深圳北站','车公庙','后海','机场','福田','前海湾','会展城']},
 };
 export function newAtlasCampaign(history:HistoryData,year:number,sandbox=false,asOf?:string){
  const c=newCampaign(history,year);

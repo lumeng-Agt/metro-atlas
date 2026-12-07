@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import {_electron as electron,chromium} from 'playwright';
 
-const root=path.resolve('.'),version='3.2.0';
+const root=path.resolve('.'),version='3.2.1';
 const output=path.join(root,'docs','screenshots','v3.2');
 const profile=path.join(root,'.cache','verify-v32-'+Date.now());
 const archive=path.join(root,'release-pack','v'+version,'ShenzhenSubwayBuilder-v'+version+'-win-x64.zip');
@@ -84,6 +84,36 @@ async function frames(page,scene,action){
  report.performance.push({scene,...perf});
  check(scene+' ≥90 FPS（'+perf.fps.toFixed(1)+'）',perf.fps>=90);
 }
+async function readAccounts(ledger){
+ await ledger.getByText('预计月度经营收支',{exact:true}).waitFor();
+ return ledger.locator('.atlas-ledger').evaluateAll(rows=>{
+  const labels={'票款':'fare','牵引电费':'energy','车站车辆运维':'maintenance',
+   '城建债月息':'interest','TOD 物业反哺':'tod','预计月净收支':'net'};
+  return Object.fromEntries(rows.flatMap(row=>{
+   const key=labels[row.querySelector('span')?.textContent];
+   return key?[[key,parseFloat(row.querySelector('b').textContent)]]:[];
+  }));
+ });
+}
+async function pauseAt(page,seconds,timeout=90000){
+ await page.waitForFunction(target=>{
+  const ops=window.__SZ_OPS;
+  if((ops.state().snapshot?.time??0)<25200+target)return false;
+  ops.set({speed:0});
+  return true;
+ },seconds,{timeout});
+}
+
+function checkAccounts(accounts,period){
+ const {fare,energy,maintenance,net}=accounts;
+ const coverage=fare/(-energy-maintenance);
+ check(period+' · 电费 ¥0.35–0.65 亿、运维 ¥1.5–2.2 亿',
+  energy>=-.65&&energy<=-.35&&maintenance>=-2.2&&maintenance<=-1.5);
+ check(period+' · 票款 ¥1.45–1.90 亿、覆盖日常支出 65%–85%、月净收支 ¥-1.5 至 +0.5 亿',
+  fare>=1.45&&fare<=1.90&&coverage>=.65&&coverage<=.85&&net>=-1.5&&net<=.5);
+ return coverage;
+}
+
 async function selectLine(page,name){
  await page.getByRole('button',{name:'我的线网与调车'}).click();
  await page.getByRole('button',{name:'调度 '+name,exact:true}).click();
@@ -119,7 +149,7 @@ async function game(){
   await coverage(page,'2026 运营线网与 OD 透镜');
   await shot(page,'02-network-od.png');
   await page.getByRole('combobox',{name:'客流透镜'}).selectOption('none');
-  await page.getByRole('button',{name:'暂停',exact:true}).click();
+  await pauseAt(page,600);
   const pulse=page.getByTestId('city-pulse');
   await pulse.locator('summary').click();
   check('十月通关潮展示实际权重',await pulse.getByText(/客流需求 ×1.8/).isVisible());
@@ -133,6 +163,18 @@ async function game(){
   });
   check('真实接管账本显示 ¥520 亿启动金、城建债和存量 TOD',
    report.takeover.openingCash===520&&report.takeover.debt>0&&report.takeover.tod>0&&report.takeover.lines===17);
+  const opening=await page.evaluate(()=>{
+   const s=window.__SZ_OPS.state().snapshot;
+   return {elapsedSeconds:s.time-25200,collectedFare:s.fareRevenue,railRidersSample:s.dailyRail,
+    riderDisplay:[...document.querySelector('.atlas-live > div span').childNodes]
+     .filter(node=>node.nodeType===Node.TEXT_NODE).map(node=>node.textContent).join('')};
+  });
+  const openingAccounts=await readAccounts(ledger);
+  report.openingAccounts={...opening,...openingAccounts};
+  report.openingAccounts.coverage=checkAccounts(openingAccounts,'运营约 10 分钟');
+  check('首班登车已有实收票款，顶栏客流按 6 倍独立折算',
+   opening.collectedFare>0&&opening.riderDisplay?.startsWith((opening.railRidersSample*6/10000).toFixed(2)+' 万人次'));
+  await shot(page,'03-finance-fares.png');
   await ledger.getByLabel('票制',{exact:true}).selectOption('flat');
   await ledger.getByLabel('单次票价').selectOption('4');
   await ledger.getByRole('button',{name:'应用到全部运营线路'}).click();
@@ -140,7 +182,6 @@ async function game(){
    const c=window.__SZ_CAMPAIGN.state().game;
    return c.schedules.length===17&&c.schedules.every(s=>s.fareMode==='flat'&&s.fare===4);
   }));
-  await shot(page,'03-finance-fares.png');
   await page.getByRole('button',{name:'关闭抽屉'}).click();
 
   const dispatch=await selectLine(page,'2号线');
@@ -211,16 +252,51 @@ async function game(){
   check('实机 X-Ray 区间增站付费，Worker 热更新',await page.evaluate(()=>window.__SZ_CAMPAIGN.state().game.entries.some(e=>e.label.includes('· 增设 ')&&e.amount<0)));
   await page.getByRole('button',{name:'关闭调车'}).click();
 
+  await page.evaluate(h=>window.__SZ_CAMPAIGN.start(h,2026),history);
+  await page.waitForFunction(()=>window.__SZ_OPS.state().snapshot?.pulse?.month===2026*12+9);
+  await page.getByRole('button',{name:'4×',exact:true}).click();
+  await pauseAt(page,7200);
+  const peak=await page.evaluate(()=>{
+   const s=window.__SZ_OPS.state().snapshot;
+   return {elapsedSeconds:s.time-25200,maxQueue:Math.max(...Object.values(s.stationQueues)),
+    maxLoad:Math.max(...s.sections.map(section=>section.load??0)),boardings:
+     Object.values(s.stationTraffic).reduce((a,b)=>a+b,0)};
+  });
+  await page.getByTestId('peak-alert').waitFor();
+  await page.getByRole('combobox',{name:'客流透镜'}).selectOption('load');
+  await page.waitForFunction(()=>window.__SZ_MAP.queryRenderedFeatures({layers:['sim-flow-line']}).length>0);
+  check('满密度客流恢复高峰告警、满载热力与站点乘车计数',peak.maxQueue>=720&&peak.maxLoad>=.85&&peak.boardings>0);
+  await page.getByRole('combobox',{name:'客流透镜'}).selectOption('none');
+  await ledgerButton.click();
+  const stable=await readAccounts(ledger);
+  report.stableAccounts={...peak,...stable};
+  report.stableAccounts.coverage=checkAccounts(stable,'运营约 2 小时');
+  await page.getByRole('button',{name:'关闭抽屉'}).click();
+
   await page.evaluate(h=>window.__SZ_CAMPAIGN.start(h,2026,false,'2026-08-01'),history);
   await page.waitForFunction(()=>!window.__SZ_MAP.isMoving()&&window.__SZ_OPS.state().snapshot?.pulse?.month===2026*12+7);
   await pulse.locator('summary').click();
   check('八月预警说明高架 45 km/h 与地面公交阻抗',await pulse.getByText(/45 km\/h.*×1.55/).isVisible());
   await shot(page,'07-typhoon.png');
   await pulse.locator('summary').click();
+  await page.evaluate(()=>{
+   window.__v321August=null;
+   const observe=()=>{
+    const s=window.__SZ_OPS.state().snapshot?.pulse;
+    if(s?.month===2026*12+7)window.__v321August=s;
+    if(window.__SZ_CAMPAIGN.state().game.month===7||s?.month===2026*12+7)requestAnimationFrame(observe);
+   };
+   observe();
+  });
   await page.getByRole('button',{name:'4×',exact:true}).click();
-  await page.waitForFunction(()=>window.__SZ_CAMPAIGN.state().game.entries.some(e=>e.label.includes('抗台保通嘉奖')),undefined,{timeout:60000});
-  check('八月结束自动入账 ¥18 亿抗台保通嘉奖',await page.evaluate(()=>
-   window.__SZ_CAMPAIGN.state().game.entries.some(e=>e.label.includes('抗台保通嘉奖')&&e.amount===18)));
+  await page.waitForFunction(()=>window.__SZ_CAMPAIGN.state().game.month===8&&
+   window.__SZ_OPS.state().snapshot?.pulse?.month===2026*12+8,undefined,{timeout:60000});
+  const typhoon=await page.evaluate(()=>({
+   observed:window.__v321August,reward:window.__SZ_CAMPAIGN.state().game.entries.find(e=>e.label.includes('抗台保通嘉奖'))?.amount??0
+  }));
+  check('八月嘉奖按重点站候车峰值 900 人阈值结算',typhoon.observed?.affectedStations>0&&
+   typhoon.reward===(typhoon.observed.peakQueue<900?18:0));
+  report.typhoon=typhoon;
   await page.getByRole('button',{name:'1×',exact:true}).click();
 
   await jump(page,[114.064,22.55],12.9);

@@ -59,13 +59,13 @@ export function scheduleError(bp:Blueprint,line:Line,s:Schedule){
 }
 interface Edge {a:number;b:number;seconds:number;length:number;line:number;points:Point[];limit:number;paid:boolean;designSpeed?:number;exposed?:boolean}
 interface Pop {origin:Point;destination:Point;district:string;weight:number;path:number[];access:number;egress:number;ground:number;rail:number;baseRail?:number;pulseWeight?:number;fare:number;covered:boolean}
-interface Group {id:number;n:number;pop:number;phase:Phase;stage:number;remaining:number;born:number;missed:number;train:number;elapsed:number;legs:Leg[];path:number[];fare:number}
+interface Group {id:number;n:number;pop:number;phase:Phase;stage:number;remaining:number;born:number;missed:number;train:number;elapsed:number;legs:Leg[];path:number[];fare:number;fares:number[];nextFare:number;farePaid:boolean}
 interface Train {id:number;line:number;route:number[];cursor:number;progress:number;velocity:number;dwell:number;passengers:number[];capacity:number;delay:number;express:boolean;departed:number;circulating:boolean}
 export class Simulation {
  dailyRailBase=0;dailyGeneratedBase=0;
  private departures:number[]=[];
  arrivalEvents:NonNullable<Snapshot['arrivals']>=[];
- stationBoardings=new Map<string,number>();maxTransferQueue=0;fareRevenue=0;energyYuan=0;time=7*3600;generated=0;arrived=0;ground=0;railChosen=0;sequence=0;trainSeq=0;stations:Station[]=[];stationLines:number[]=[];edges:Edge[]=[];offsets=new Uint32Array();targets=new Uint32Array();edgeIds=new Uint32Array();weights=new Float64Array();pops:Pop[]=[];groups:Group[]=[];trains:Train[]=[];schedules:Schedule[]=[];queues:number[][]=[];nextDepart:number[]=[];slots:number[]=[];coverageIds:string[]=[];buildingCoverage=0;populationCoverage=0;peakLoads:number[]=[];errors:string[]=[];sectionFlow:Float64Array;odFlow=new Map<number,number>();roadDistances=new Map<string,number>();
+ stationBoardings=new Map<string,number>();maxTransferQueue=0;fareDemand=0;fareRevenue=0;energyYuan=0;time=7*3600;generated=0;arrived=0;ground=0;railChosen=0;sequence=0;trainSeq=0;stations:Station[]=[];stationLines:number[]=[];edges:Edge[]=[];offsets=new Uint32Array();targets=new Uint32Array();edgeIds=new Uint32Array();weights=new Float64Array();pops:Pop[]=[];groups:Group[]=[];trains:Train[]=[];schedules:Schedule[]=[];queues:number[][]=[];nextDepart:number[]=[];slots:number[]=[];coverageIds:string[]=[];buildingCoverage=0;populationCoverage=0;peakLoads:number[]=[];errors:string[]=[];sectionFlow:Float64Array;odFlow=new Map<number,number>();roadDistances=new Map<string,number>();
  constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
   this.schedules=bp.lines.map(l=>({...defaultSchedule(l.id),cars:l.formation==='8A'?8:6,...schedules.find(s=>s.lineId===l.id)}));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i]));
@@ -164,18 +164,40 @@ export class Simulation {
    origin,destination,district:hub[0],baseRail:rail-this.windDelay(r.path),
    pulseWeight:pulse?.demandFactor&&(inPulseZone(pulse,origin)||inPulseZone(pulse,destination))?pulse.demandFactor:1,weight:Math.min(unboosted/60,120)*weight/unboosted,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground,rail,fare,covered:r.path.length>0&&a.d<1800&&z.d<1800});});
  }
- fare(path:number[]){let sum=0,ticket=-1,km=0;const settle=()=>{if(ticket>=0){const cfg=this.schedules[ticket];sum+=cfg.fare+(cfg.fareMode==='distance'?Math.ceil(km)*cfg.perKm:0);}};for(const id of path){const e=this.edges[id];if(e.line<0){if(!e.paid){settle();ticket=-1;km=0;}continue;}if(ticket<0)ticket=e.line;km+=e.length/1000;}settle();return Math.ceil(sum*10)/10;}
+ fare(path:number[],fares?:number[]){
+  let sum=0,rounded=0,ticket=-1,km=0;
+  const settle=()=>{
+   if(ticket<0)return;
+   const cfg=this.schedules[ticket];
+   sum+=cfg.fare+(cfg.fareMode==='distance'?Math.ceil(km)*cfg.perKm:0);
+   const next=Math.ceil(sum*10-1e-9)/10;
+   // Round the itinerary as a whole, as before, while charging each ticket at its gate.
+   fares?.push(next-rounded);
+   rounded=next;
+  };
+  for(const id of path){
+   const e=this.edges[id];
+   if(e.line<0){
+    if(!e.paid){settle();ticket=-1;km=0;}
+    continue;
+   }
+   if(ticket<0)ticket=e.line;
+   km+=e.length/1000;
+  }
+  settle();
+  return rounded;
+ }
  groundTime(a:Point,b:Point){const hour=(this.time/3600)%24,peak=hour>=7&&hour<9||hour>=17&&hour<20;const key=a.join(',')+'|'+b.join(',');let roadDistance=this.roadDistances.get(key)??distance(a,b)*1.35;if(!this.roadDistances.has(key)){const candidates=this.roads.filter(r=>r.points.some(p=>Math.abs(p[0]-a[0])<.02&&Math.abs(p[1]-a[1])<.02)&&r.points.some(p=>Math.abs(p[0]-b[0])<.02&&Math.abs(p[1]-b[1])<.02));for(const road of candidates){let from=0,to=0;road.points.forEach((p,i)=>{if(distance(p,a)<distance(road.points[from],a))from=i;if(distance(p,b)<distance(road.points[to],b))to=i;});const run=pathLength(road.points.slice(Math.min(from,to),Math.max(from,to)+1))+distance(a,road.points[from])+distance(b,road.points[to]);roadDistance=Math.min(roadDistance,Math.max(distance(a,b),run));}this.roadDistances.set(key,roadDistance);}const congestion=peak?1.35+Math.min(.6,this.generated/150000):1;return (roadDistance/(25/3.6)*congestion+480)*(this.pulse?.groundFactor??1);}
  demandCount=0;
- spawn(){const count=this.demandCount||this.pops.length;if(!count)return;for(let k=0;k<4;k++){const i=(this.sequence*17+k*113)%count,p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin),z=this.nearest(p.destination);if(this.sequence%16===0){const path=this.route(r.i,z.i);p.path=path.path;p.rail=r.d/1.25+z.d/1.25+path.cost+this.fare(p.path)*120;p.covered=p.path.length>0&&r.d<1800&&z.d<1800;p.fare=this.fare(p.path);p.baseRail=p.rail-this.windDelay(p.path);}p.ground=this.groundTime(p.origin,p.destination);const rail=p.covered&&p.rail<p.ground*(1+(i%7)*.025);this.generated+=n;const id=++this.sequence;if(!rail){this.ground+=n;continue;}this.railChosen+=n;const legs:Leg[]=[{label:'出发建筑 → '+this.stations[r.i].name+' · '+this.exitName(r.i,p.origin),seconds:0,kind:'walk',points:[p.origin,...this.accessPoints(r.i,p.origin)]}];this.groups.push({id,n,pop:i,path:p.path,fare:p.fare,phase:'walk',stage:0,remaining:p.access,born:this.time,missed:0,train:-1,elapsed:0,legs});}}
+ spawn(){const count=this.demandCount||this.pops.length;if(!count)return;for(let k=0;k<4;k++){const i=(this.sequence*17+k*113)%count,p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin),z=this.nearest(p.destination);if(this.sequence%16===0){const path=this.route(r.i,z.i);p.path=path.path;p.rail=r.d/1.25+z.d/1.25+path.cost+this.fare(p.path)*120;p.covered=p.path.length>0&&r.d<1800&&z.d<1800;p.fare=this.fare(p.path);p.baseRail=p.rail-this.windDelay(p.path);}p.ground=this.groundTime(p.origin,p.destination);const rail=p.covered&&p.rail<p.ground*(1+(i%7)*.025);this.generated+=n;const id=++this.sequence;if(!rail){this.ground+=n;continue;}this.railChosen+=n;const legs:Leg[]=[{label:'出发建筑 → '+this.stations[r.i].name+' · '+this.exitName(r.i,p.origin),seconds:0,kind:'walk',points:[p.origin,...this.accessPoints(r.i,p.origin)]}];const fares:number[]=[];const fare=this.fare(p.path,fares);this.fareDemand+=fare*n;this.groups.push({id,n,pop:i,path:p.path,fare,fares,nextFare:0,farePaid:false,phase:'walk',stage:0,remaining:p.access,born:this.time,missed:0,train:-1,elapsed:0,legs});}}
  exitName(i:number,p:Point){const exits=this.exits(i),best=exits.map(q=>distance(p,q));return String.fromCharCode(65+best.indexOf(Math.min(...best)))+' 出入口';}
  accessPoints(i:number,p:Point):Point[]{const exits=this.exits(i);return [exits.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b),this.stations[i].position];}
- enqueue(g:Group){const p=this.pops[g.pop];if(g.stage>=g.path.length){g.phase='walk';g.remaining=p.egress;g.legs.push({label:'出站 → 目的地建筑',seconds:0,kind:'walk',points:[this.stations[this.edges[g.path.at(-1)!].b].position,p.destination]});return;}const e=this.edges[g.path[g.stage]];if(e.line<0){g.phase='transfer';g.remaining=e.seconds;g.legs.push({label:e.paid?'站内付费区通道步行':'出闸步行 · 重新计费',seconds:0,kind:'transfer',points:e.points});}else{g.phase='queue';g.remaining=0;this.queues[e.a].push(g.id);g.legs.push({label:this.stations[e.a].name+' · 站台候车',seconds:0,kind:'queue',points:[this.stations[e.a].position]});}}
+ enqueue(g:Group){const p=this.pops[g.pop];if(g.stage>=g.path.length){g.phase='walk';g.remaining=p.egress;g.legs.push({label:'出站 → 目的地建筑',seconds:0,kind:'walk',points:[this.stations[this.edges[g.path.at(-1)!].b].position,p.destination]});return;}const e=this.edges[g.path[g.stage]];if(e.line<0){if(!e.paid)g.farePaid=false;g.phase='transfer';g.remaining=e.seconds;g.legs.push({label:e.paid?'站内付费区通道步行':'出闸步行 · 重新计费',seconds:0,kind:'transfer',points:e.points});}else{g.phase='queue';g.remaining=0;this.queues[e.a].push(g.id);g.legs.push({label:this.stations[e.a].name+' · 站台候车',seconds:0,kind:'queue',points:[this.stations[e.a].position]});}}
  continueFrom(previous:Simulation){
   this.time=previous.time;this.sequence=previous.sequence;this.trainSeq=previous.trainSeq;
   this.generated=previous.generated;this.railChosen=previous.railChosen;this.arrived=previous.arrived;
   this.dailyRailBase=previous.dailyRailBase;this.dailyGeneratedBase=previous.dailyGeneratedBase;
-  this.ground=previous.ground;this.fareRevenue=previous.fareRevenue;this.energyYuan=previous.energyYuan;
+  this.ground=previous.ground;this.fareDemand=previous.fareDemand;this.fareRevenue=previous.fareRevenue;this.energyYuan=previous.energyYuan;
   this.stationBoardings=new Map(previous.stationBoardings);this.maxTransferQueue=previous.maxTransferQueue;
   const edgeKey=(sim:Simulation,e:Edge)=>[sim.stations[e.a].id,sim.stations[e.b].id,e.line>=0?sim.bp.lines[e.line].id:'transfer'].join('|');
   const edges=new Map(this.edges.map((e,i)=>[edgeKey(this,e),i]));
@@ -295,11 +317,13 @@ export class Simulation {
   if(this.stationLines[next.a]!==t.line||this.stationLines[prior.a]!==this.stationLines[prior.b]||
    this.stationLines[next.a]!==this.stationLines[next.b])return true;
   return scheduledExpressStop(this.schedules[t.line],station,cursor);}
- board(t:Train){if(!this.stopsAt(t,t.cursor))return;const e=this.edges[t.route[t.cursor]],q=this.queues[e.a],map=new Map(this.groups.map(g=>[g.id,g]));let load=t.passengers.reduce((n,id)=>n+(map.get(id)?.n||0),0);for(const id of [...q]){const g=map.get(id);if(!g)continue;const path=g.path;if(path[g.stage]!==t.route[t.cursor])continue;if(t.express){let count=0;while(g.stage+count<path.length&&(t.circulating||t.cursor+count<t.route.length)&&path[g.stage+count]===t.route[(t.cursor+count)%t.route.length])count++;if(!this.stopsAt(t,t.cursor+count))continue;}if(load+g.n<=t.capacity){q.splice(q.indexOf(id),1);g.phase='ride';g.train=t.id;const sid=this.stations[e.a].id;this.stationBoardings.set(sid,(this.stationBoardings.get(sid)||0)+g.n);g.legs.push({label:this.bp.lines[e.line]?.name+' · '+this.stations[e.a].name+' → '+this.stations[e.b].name,seconds:0,kind:'ride',points:e.points});t.passengers.push(id);load+=g.n;}else g.missed++;}this.peakLoads[t.line]=Math.max(this.peakLoads[t.line],load/t.capacity*100);}
+ board(t:Train){if(!this.stopsAt(t,t.cursor))return;const e=this.edges[t.route[t.cursor]],q=this.queues[e.a],map=new Map(this.groups.map(g=>[g.id,g]));let load=t.passengers.reduce((n,id)=>n+(map.get(id)?.n||0),0);for(const id of [...q]){const g=map.get(id);if(!g)continue;const path=g.path;if(path[g.stage]!==t.route[t.cursor])continue;if(t.express){let count=0;while(g.stage+count<path.length&&(t.circulating||t.cursor+count<t.route.length)&&path[g.stage+count]===t.route[(t.cursor+count)%t.route.length])count++;if(!this.stopsAt(t,t.cursor+count))continue;}if(load+g.n<=t.capacity){q.splice(q.indexOf(id),1);g.phase='ride';g.train=t.id;
+    if(!g.farePaid){this.fareRevenue+=(g.fares[g.nextFare++]??0)*g.n;g.farePaid=true;}
+    const sid=this.stations[e.a].id;this.stationBoardings.set(sid,(this.stationBoardings.get(sid)||0)+g.n);g.legs.push({label:this.bp.lines[e.line]?.name+' · '+this.stations[e.a].name+' → '+this.stations[e.b].name,seconds:0,kind:'ride',points:e.points});t.passengers.push(id);load+=g.n;}else g.missed++;}this.peakLoads[t.line]=Math.max(this.peakLoads[t.line],load/t.capacity*100);}
  step(seconds=1){for(let step=0;step<seconds;step++){
   this.energyYuan+=this.trains.length*.08;this.time++;if(this.time%86400===0){this.dailyRailBase=this.railChosen;this.dailyGeneratedBase=this.generated;}if(this.time%15===0)this.spawn();for(let i=0;i<this.bp.lines.length;i++)if(this.time>=this.nextDepart[i]){this.dispatch(i);this.nextDepart[i]=this.time+this.headway(i);}
   const groupMap=new Map(this.groups.map(g=>[g.id,g]));
-  for(const g of this.groups){g.elapsed++;const leg=g.legs.at(-1)!;if(g.phase!=='walk'||g.stage>0)leg.seconds++;if(g.phase==='walk'||g.phase==='transfer'){if(g.phase==='walk'&&g.stage===0)leg.seconds=Math.min(this.pops[g.pop].access,leg.seconds+1);g.remaining--;if(g.remaining<=0){if(g.phase==='transfer')g.stage++;else if(g.stage>=g.path.length){g.phase='arrived';this.arrived+=g.n;this.fareRevenue+=g.fare*g.n;continue;}this.enqueue(g);}}else if(g.phase==='queue'&&g.elapsed>this.pops[g.pop].ground*2){const e=this.edges[g.path[g.stage]];this.queues[e.a]=this.queues[e.a].filter(id=>id!==g.id);g.phase='ground';this.ground+=g.n;}}
+  for(const g of this.groups){g.elapsed++;const leg=g.legs.at(-1)!;if(g.phase!=='walk'||g.stage>0)leg.seconds++;if(g.phase==='walk'||g.phase==='transfer'){if(g.phase==='walk'&&g.stage===0)leg.seconds=Math.min(this.pops[g.pop].access,leg.seconds+1);g.remaining--;if(g.remaining<=0){if(g.phase==='transfer')g.stage++;else if(g.stage>=g.path.length){g.phase='arrived';this.arrived+=g.n;continue;}this.enqueue(g);}}else if(g.phase==='queue'&&g.elapsed>this.pops[g.pop].ground*2){const e=this.edges[g.path[g.stage]];this.queues[e.a]=this.queues[e.a].filter(id=>id!==g.id);g.phase='ground';this.ground+=g.n;}}
   for(const t of this.trains){if(t.cursor>=t.route.length)continue;const e=this.edges[t.route[t.cursor]],nextCursor=t.circulating?(t.cursor+1)%t.route.length:t.cursor+1,nextEdge=t.route[nextCursor];if(t.dwell>0){t.dwell--;if(t.dwell===0)this.board(t);continue;}let gap=Infinity;
    const obeyNextBlock=!(t.express&&this.stations[e.b].trackwork==='passing');
    for(const other of this.trains){
@@ -314,10 +338,10 @@ export class Simulation {
    if(leader)target=Math.min(target,Math.max(0,(gap-100)/12));const canPass=t.express&&!this.stopsAt(t,t.cursor+1)&&nextEdge!==undefined&&t.passengers.every(id=>{const g=groupMap.get(id)!;return g.path[g.stage+1]===nextEdge;});if(!canPass)target=Math.min(target,Math.sqrt(2*.9*Math.max(0,e.length-t.progress)));else target=Math.min(target,Math.sqrt(this.edges[nextEdge].limit**2+1.8*Math.max(0,e.length-t.progress)));if(leader&&target<e.limit*.6)t.delay++;t.velocity=Math.max(0,Math.min(target,t.velocity+.9));const old=t.progress;t.progress=Math.min(e.length,t.progress+Math.max(.1,t.velocity));if(leader&&gap-(t.progress-old)<100)t.progress=old;
    if(t.progress>=e.length-.5){this.sectionFlow[t.route[t.cursor]]+=t.passengers.reduce((n,id)=>n+(groupMap.get(id)?.n||0),0);t.cursor=nextCursor;t.progress=0;if(!canPass)t.velocity=0;for(const id of [...t.passengers]){const g=groupMap.get(id)!;g.stage++;const next=g.path[g.stage];if(next!==t.route[t.cursor]||t.cursor>=t.route.length){t.passengers.splice(t.passengers.indexOf(id),1);this.enqueue(g);}else{g.legs.push({label:this.stations[this.edges[next].a].name+' → '+this.stations[this.edges[next].b].name,seconds:0,kind:'ride',points:this.edges[next].points});}}
     if(!canPass){
-     const id=this.stations[e.b].id,before=this.stationBoardings.get(id)||0;
+     const id=this.stations[e.b].id,before=this.stationBoardings.get(id)||0,priorFare=this.fareRevenue;
      if(t.cursor<t.route.length)this.board(t);
      const people=(this.stationBoardings.get(id)||0)-before;
-     this.arrivalEvents.push({station:id,people,fare:people*this.schedules[t.line].fare,line:this.bp.lines[t.line].id,time:this.time});
+     this.arrivalEvents.push({station:id,people,fare:this.fareRevenue-priorFare,line:this.bp.lines[t.line].id,time:this.time});
      if(this.arrivalEvents.length>120)this.arrivalEvents.shift();
     }
     if(t.cursor<t.route.length){const ne=this.edges[t.route[t.cursor]],queue=this.queues[ne.a].reduce((n,id)=>n+(groupMap.get(id)?.n||0),0),threshold=this.stations[ne.a].platform*2;const skip=canPass;t.dwell=skip?0:dwellTime(queue,threshold);t.delay+=Math.max(0,t.dwell-25);}
@@ -334,7 +358,7 @@ export class Simulation {
  }}
  followId=-1;
  follow(point?:Point,station?:string){const active=this.groups.filter(g=>g.phase!=='arrived'&&g.phase!=='ground');if(station){const queue=active.filter(g=>{const e=this.edges[g.path[g.stage]];return e&&this.stations[e.a].id===station;}).sort((a,b)=>b.missed-a.missed||b.elapsed-a.elapsed);if(queue.length){this.followId=queue[0].id;return;}}
-  if(point&&this.pops.length){const base=[...this.pops].sort((a,b)=>distance(a.origin,point)-distance(b.origin,point))[0],a=this.nearest(point),z=this.nearest(base.destination),r=this.route(a.i,z.i),fare=this.fare(r.path),ground=this.groundTime(point,base.destination),rail=a.d/1.25+z.d/1.25+r.cost+fare*120,pop={...base,origin:point,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground,rail,fare,covered:r.path.length>0&&a.d<1800&&z.d<1800},chosen=pop.covered&&rail<ground;const id=++this.sequence;this.generated++;if(chosen)this.railChosen++;else this.ground++;this.pops.push(pop);this.groups.push({id,n:1,pop:this.pops.length-1,path:pop.path,fare,phase:chosen?'walk':'ground',stage:0,remaining:chosen?pop.access:ground,born:this.time,missed:0,train:-1,elapsed:0,legs:[{label:chosen?'出发建筑 → '+this.stations[a.i].name+' · '+this.exitName(a.i,point):'地面公交 → 目的地建筑',seconds:0,kind:chosen?'walk':'ground',points:chosen?[point,...this.accessPoints(a.i,point)]:[point,pop.destination]}]});this.followId=id;return;}
+  if(point&&this.pops.length){const fares:number[]=[];const base=[...this.pops].sort((a,b)=>distance(a.origin,point)-distance(b.origin,point))[0],a=this.nearest(point),z=this.nearest(base.destination),r=this.route(a.i,z.i),fare=this.fare(r.path,fares),ground=this.groundTime(point,base.destination),rail=a.d/1.25+z.d/1.25+r.cost+fare*120,pop={...base,origin:point,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground,rail,fare,covered:r.path.length>0&&a.d<1800&&z.d<1800},chosen=pop.covered&&rail<ground;const id=++this.sequence;this.generated++;if(chosen){this.railChosen++;this.fareDemand+=fare;}else this.ground++;this.pops.push(pop);this.groups.push({id,n:1,pop:this.pops.length-1,path:pop.path,fare,fares,nextFare:0,farePaid:false,phase:chosen?'walk':'ground',stage:0,remaining:chosen?pop.access:ground,born:this.time,missed:0,train:-1,elapsed:0,legs:[{label:chosen?'出发建筑 → '+this.stations[a.i].name+' · '+this.exitName(a.i,point):'地面公交 → 目的地建筑',seconds:0,kind:chosen?'walk':'ground',points:chosen?[point,...this.accessPoints(a.i,point)]:[point,pop.destination]}]});this.followId=id;return;}
   active.sort((a,b)=>b.missed-a.missed||b.elapsed-a.elapsed);this.followId=active[0]?.id??-1;
  }
  trainPosition(t:Train):Point {const e=this.edges[t.route[Math.min(t.cursor,t.route.length-1)]],f=t.progress/e.length*(e.points.length-1),i=Math.min(e.points.length-2,Math.floor(f)),a=e.points[i],b=e.points[i+1];return [a[0]+(b[0]-a[0])*(f-i),a[1]+(b[1]-a[1])*(f-i)];}
@@ -369,6 +393,7 @@ export class Simulation {
    arrivals:this.arrivalEvents.filter(e=>e.time>=this.time-30),
    announcements:Object.fromEntries(this.trains.map(t=>{const e=this.edges[t.route[t.cursor]];return [t.id,{station:this.stations[t.dwell>0?e.a:e.b].name,dwelling:t.dwell>0}];})),
    stationTraffic:Object.fromEntries([...this.stationBoardings].map(([id,n])=>[id,n*8])),
+   fareDemand:this.fareDemand,fareRevenue:this.fareRevenue,energyYuan:this.energyYuan,
    time:this.time,revision:this.revision,speed,stats:this.stats(),trains,queues,
    lines:this.bp.lines.map((l,i)=>{
     const fleet=fleets[i],bottleneck=bottlenecks[i];
