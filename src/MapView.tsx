@@ -206,7 +206,8 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   const hit=(e:MapMouseEvent,layers:string[])=>m.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:layers.filter(id=>m.getLayer(id))})[0];
   const select=(kind:'station'|'segment'|'depot',id:string,point?:Point)=>{const s=useStore.getState();s.set({selection:kind==='segment'?{kind,id,point}:{kind,id},xray:true,tool:'select',notice:kind==='station'?'站厅精修 · 拖动金色旋转点 · 从站厅拉出通道':kind==='segment'?'区间精修 · 拖动青色控制点调整曲线':'车辆段 · 连接正线以启用驻车位'});if(kind==='station'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===id);if(st)m.easeTo({center:st.position,zoom:15.35,pitch:40,duration:700,padding:{top:0,bottom:0,left:0,right:300}});}};
   m.on('click',e=>{const s=useStore.getState(),p:Point=[e.lngLat.lng,e.lngLat.lat];if(!m.getSource('blueprint'))return;if(skipClick||leftDragged){skipClick=false;leftDragged=false;return;}
-   if(s.tool==='select'&&!s.xray&&useOperations.getState().enabled){const snap=useOperations.getState().snapshot,tr=snap?.trains;if(tr)for(let i=0;i<tr.length;i+=8){const q=m.project([tr[i+1],tr[i+2]]);if(Math.hypot(q.x-e.point.x,q.y-e.point.y)<20)return;}if(useOperations.getState().followMode||['iso','iso30'].includes(useOperations.getState().layer))return;}
+   const operations=useOperations.getState();
+   if(s.tool==='select'&&!s.xray&&operations.enabled&&(operations.followMode||['iso','iso30'].includes(operations.layer)))return;
    if(s.tool==='build'){
     const draft=s.blueprint.lines.find(line=>line.id===s.activeLine);
     const nearStation=draft?.stations.some(st=>{const q=m.project(st.position);return Math.hypot(q.x-e.point.x,q.y-e.point.y)<14;});

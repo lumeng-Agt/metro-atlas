@@ -147,6 +147,20 @@
 .dispatch-service>.dispatch-stops{display:flex;flex-wrap:wrap;gap:3px;max-height:132px;overflow:auto}
 .dispatch-demolition{display:grid;gap:5px}
 .dispatch-demolition button{justify-content:flex-start;text-align:left;white-space:normal}
+.dispatch-section{display:grid;gap:5px}
+.dispatch-section button{justify-self:start}
+.dispatch-diagnostics ul{list-style:none;margin:0;padding:0}
+.dispatch-diagnostics li,.line-health>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dispatch-diagnostics li{border-bottom:1px solid var(--atlas-edge);padding:2px 0}
+.line-health{display:grid;gap:5px;padding:7px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.line-health meter{width:42%;height:10px}
+.line-health meter::-webkit-meter-bar{background:var(--atlas-soft);border:0}
+.line-health meter::-webkit-meter-optimum-value{background:var(--atlas-accent)}
+.line-health meter::-webkit-meter-suboptimum-value{background:var(--atlas-copper)}
+.line-profit,.line-loss{border-radius:5px;padding:2px 5px}
+.line-profit{color:var(--atlas-accent);background:var(--atlas-soft)}
+.line-loss{color:var(--atlas-copper);background:#b44c2219}
+.network-list .line-bottleneck{width:100%;justify-content:flex-start;text-align:left;white-space:normal}
 .dispatch-stops button{min-height:28px;padding:3px 6px;border:1px solid var(--atlas-edge)}
 .dispatch-stops button[aria-pressed=true]{background:var(--atlas-soft);color:var(--atlas-accent);font-weight:650}
 .dispatch-stops button:disabled{opacity:.8}

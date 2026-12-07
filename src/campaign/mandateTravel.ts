@@ -1,11 +1,11 @@
 import {curve,distance,paidTransfers,transferKey,isLoop} from '../engine';
-import {scheduledExpressStop,runningTime,scheduleError,throughJunction} from '../simulation/kernel';
+import {scheduledExpressStop,runningTime,scheduleError,throughJunction,yJunction,yServiceStops} from '../simulation/kernel';
 import {lineSchedule,type Schedule} from '../simulation/types';
 import type {Blueprint,HistoryStation,Line,Station} from '../types';
 
-interface Edge {to:number;via:number[];seconds:number;transfer?:boolean;paid?:boolean}
+interface Edge {to:number;via:number[];seconds:number;transfer?:boolean;paid?:boolean;endpointOnly?:boolean}
 interface Journey {seconds:number;stations:Set<number>;paid:boolean}
-interface RailGraph {stations:Station[];lines:number[];edges:Edge[][];loops:{indices:number[];seconds:number}[]}
+interface RailGraph {stations:Station[];lines:number[];edges:Edge[][];loops:{indices:number[];seconds:number}[];paidJoints:Map<number,number>}
 export interface MandateJourney {minutes:number[];paid:boolean;stationIds:string[]}
 
 function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
@@ -33,10 +33,17 @@ function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
 }
 
 function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>):RailGraph{
- const graph:RailGraph={stations:[],lines:[],edges:[],loops:[]};
+ const graph:RailGraph={stations:[],lines:[],edges:[],loops:[],paidJoints:new Map()};
+ const yServices=bp.lines.flatMap(main=>{
+  const cfg=lineSchedule(main,schedules),service=cfg.yService;
+  const branch=bp.lines.find(line=>line.id===service?.branchId);
+  if(!service||!branch||!cfg.purchased||inactive.has(main.id)||scheduleError(bp,main,cfg,schedules))return [];
+  return [{main,branch,service}];
+ });
  for(const [i,line] of bp.lines.entries()){
   const schedule=lineSchedule(line,schedules);
-  if(line.stations.length<2||inactive.has(line.id)||!schedule.purchased||scheduleError(bp,line,schedule))continue;
+  const carried=yServices.some(service=>service.branch===line);
+  if(line.stations.length<2||!carried&&(inactive.has(line.id)||!schedule.purchased||scheduleError(bp,line,schedule,schedules)))continue;
   const start=graph.stations.length;
   graph.stations.push(...line.stations);
   graph.lines.push(...line.stations.map(()=>i));
@@ -63,6 +70,23 @@ function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string
   const seconds=runningTime(Math.max(10,junction.gap),40)+25;
   graph.edges[from].push({to,via:[to],seconds});
   graph.edges[to].push({to:from,via:[from],seconds});
+ }
+ for(const {main,branch,service} of yServices){
+  const {stem,branchStops}=yServiceStops(main,branch,service);
+  const junction=yJunction(main,branch,service,lineSchedule(main,schedules).cars,lineSchedule(branch,schedules).cars)!;
+  const fork=graph.stations.indexOf(stem.at(-1)!),near=graph.stations.indexOf(stem.at(-2)!);
+  const end=graph.stations.indexOf(branchStops[0]);
+  if(fork<0||near<0||end<0)continue;
+  const connector=runningTime(Math.max(10,junction.gap),40)+25;
+  const rail=main.segments.find(s=>[s.from,s.to].includes(graph.stations[near].id)&&[s.from,s.to].includes(junction.from.id))!;
+  const design=curve(main,rail);
+  const time=connector+runningTime(design.length,design.speed)+25;
+  // A direct train can cross the fork only from the selected main-line arm.
+  graph.edges[near].push({to:end,via:[fork,end],seconds:time});
+  graph.edges[end].push({to:near,via:[fork,near],seconds:time});
+  graph.edges[fork].push({to:end,via:[end],seconds:connector,endpointOnly:true});
+  graph.edges[end].push({to:fork,via:[fork],seconds:connector,endpointOnly:true});
+  graph.paidJoints.set(fork,end);graph.paidJoints.set(end,fork);
  }
  const paidLinks=paidTransfers(bp);
  for(const [from,a] of graph.stations.entries())for(let to=from+1;to<graph.stations.length;to++){
@@ -118,6 +142,7 @@ function railJourney(graph:RailGraph,zones:Set<number>[]):Journey|undefined{
     // Endpoints require a passenger stop. A fast train may pass a waypoint.
     if(nextStage<full-1||node===edge.to)nextStage++;
    }
+   if(edge.endpointOnly&&previous[state]>=0&&nextStage<full)continue;
    const next=id(edge.to,nextStage,edge.transfer?railed:1);
    const seconds=cost[state]+edge.seconds;
    if(done[next]||seconds>=cost[next])continue;
@@ -139,6 +164,8 @@ function paidHub(graph:RailGraph,zone:Set<number>,used:Set<number>){
    if(connected.has(node))continue;
    connected.add(node);
    for(const edge of graph.edges[node])if(edge.transfer&&edge.paid&&members.includes(edge.to))frontier.push(edge.to);
+   const joint=graph.paidJoints.get(node);
+   if(joint!==undefined&&members.includes(joint))frontier.push(joint);
   }
   if(!members.every(node=>connected.has(node)))return false;
   members.forEach(node=>used.add(node));

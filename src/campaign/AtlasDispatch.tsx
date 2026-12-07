@@ -1,13 +1,14 @@
 import {useMemo,useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
 import {distance,transferStatus,TRACKS,depotCapacity,isLoop} from '../engine';
-import {lineStorageSlots,throughJunction,scheduledExpressStop} from '../simulation/kernel';
-import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type TodTier} from '../simulation/types';
+import {lineStorageSlots,throughJunction,scheduledExpressStop,yJunctions} from '../simulation/kernel';
+import {congestionCause} from '../simulation/diagnostics';
+import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type TodTier,type YService,type LineStats,type StationDiagnostic} from '../simulation/types';
 import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress} from './model';
+import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
@@ -86,6 +87,91 @@ function ExpressControls({line,cfg,station,patch}:{line:Line;cfg:Schedule;statio
  </>;
 }
 
+function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice}:{
+ line:Line;cfg:Schedule;stats:LineStats;diagnostic:StationDiagnostic;peer?:Station;connect:(peer:Station)=>void;
+ patch:(value:Partial<Schedule>)=>void;onNotice:(message:string)=>void;
+}){
+ const projects=useCampaign(g=>g.game!.projects);
+ const opening=useCampaign(g=>g.opening);
+ const cause=congestionCause(diagnostic,stats,cfg,!!peer);
+ const peak=Math.max(30,cfg.peak-30),canTighten=cfg.peak>30;
+ const canBuy=cfg.purchased<Math.min(stats.slotLimit,300);
+ const canAddDepot=stats.slotLimit<300;
+ const target=cfg.cars<6?6:8;
+ const expansion=expansionQuote(line,cfg,target,projects);
+ const depot={label:'配建标准车辆段 · ¥6.0 亿',apply:()=>useCampaign.getState().standardDepot(line.id)};
+ const buy={label:'增购 1 列 · ¥'+trainPrice(cfg.cars).toFixed(2)+' 亿',apply:()=>patch({purchased:cfg.purchased+1})};
+ const tighten={label:'高峰加密至 '+peak+' 秒',apply:()=>patch({peak})};
+ const upgrade={label:(target===6?'四改六':'六改八')+'扩编 · ¥'+expansion.total.toFixed(2)+' 亿',apply:()=>{
+  useCampaign.getState().dispatch(c=>expandLine(c,line.id,target));
+  if(!useCampaign.getState().error)onNotice(line.name+' · 扩编完成');
+ }};
+ const transfer=peer?{label:'接通付费区 · '+peer.name,apply:()=>connect(peer)}:null;
+ const supply=[canBuy?buy:null,cfg.purchased>=stats.slotLimit&&canAddDepot?depot:null];
+ const choices=cause==='列车满载留乘'?[expansion.needed?upgrade:null,...supply,canTighten?tighten:null]:
+  cause==='存车位已满无法增发'?[canAddDepot?depot:null,expansion.needed?upgrade:null,transfer]:
+  cause==='邻近异线未接通付费区换乘'?[transfer,canTighten?tighten:null,...supply]:
+  [canTighten?tighten:null,...supply,expansion.needed?upgrade:null];
+ return <details className="atlas-targets dispatch-service dispatch-diagnostics" open>
+  <summary>候车去向与治堵处方</summary>
+  <div data-testid="station-diagnosis">
+   <b>{cause}</b><small>满载留乘 {(diagnostic.missedShare*100).toFixed(0)}%</small>
+   <ul aria-label="候车去向前三位">{diagnostic.destinations.map(destination=><li key={destination.stationId+destination.kind}>
+    <span>{destination.name}{destination.kind==='transfer'?'（换乘）':''}</span>
+    <b>{(destination.share*100).toFixed(0)}%</b>
+   </li>)}</ul>
+  </div>
+  {choices.filter(choice=>choice!==null).slice(0,2).map(choice=><button className="atlas-list-button" key={choice.label}
+   disabled={!!opening} onClick={choice.apply}>{choice.label}</button>)}
+ </details>;
+}
+
+function YControls({line,station,onNotice}:{line:Line;station?:Station;onNotice:(message:string)=>void}){
+ const network=useCampaign(g=>g.game!.network),opening=useCampaign(g=>g.opening);
+ const schedules=useOperations(o=>o.schedules);
+ const active=schedules.find(s=>s.yService&&(s.lineId===line.id||s.yService.branchId===line.id));
+ const candidates=useMemo(()=>network.lines.flatMap(peer=>[[line,peer],[peer,line]].flatMap(([main,branch])=>
+  yJunctions(main,branch,lineSchedule(main,schedules).cars,lineSchedule(branch,schedules).cars).map(junction=>({
+   key:[main.id,branch.id,junction.from.id,junction.to.id].join('|'),main,branch,...junction,
+  })))).sort((a,b)=>Number(b.from.id===station?.id||b.to.id===station?.id)-
+   Number(a.from.id===station?.id||a.to.id===station?.id)||a.gap-b.gap),[line,network,schedules,station?.id]);
+ const [key,select]=useState('');
+ const [mainEnd,setEnd]=useState<YService['mainEnd']>(active?.yService?.mainEnd||'start');
+ const [ratio,setRatio]=useState<YService['ratio']>(active?.yService?.ratio||2);
+ const candidate=active?candidates.find(c=>c.main.id===active.lineId&&c.branch.id===active.yService!.branchId&&
+  c.from.id===active.yService!.mainStationId&&c.to.id===active.yService!.branchStationId):
+  candidates.find(c=>c.key===key)||candidates[0];
+ if(!candidate&&!active)return null;
+ const cost=candidate?[candidate.from,candidate.to].filter(s=>s.trackwork!=='link').length*.8:0;
+ const apply=(enabled:boolean)=>{
+  const owner=active?.lineId||candidate!.main.id;
+  if(enabled&&!candidate)return;
+  useCampaign.getState().dispatch(c=>setYService(c,owner,enabled?{
+   branchId:candidate!.branch.id,mainStationId:candidate!.from.id,branchStationId:candidate!.to.id,mainEnd,ratio,
+  }:undefined));
+  if(!useCampaign.getState().error)onNotice(enabled?'Y 字直通交路已应用 · '+ratio+':1':'Y 字直通已取消 · 恢复独立运行');
+ };
+ return <details className="atlas-targets dispatch-service">
+  <summary>Y 字支线直通交路{active?' · '+active.yService!.ratio+':1':''}</summary>
+  {candidate&&<>
+   {!active?<label>联络线<select aria-label="Y 字联络站" value={candidate.key} onChange={e=>select(e.target.value)}>
+    {candidates.map(c=><option key={c.key} value={c.key}>{c.main.name} · {c.from.name} ↔ {c.branch.name} · {c.to.name}</option>)}
+   </select></label>:<small>{candidate.main.name} {candidate.from.name} ↔ {candidate.branch.name} {candidate.to.name}</small>}
+   <label>干线直通端<select aria-label="干线直通端" value={mainEnd} onChange={e=>setEnd(e.target.value as YService['mainEnd'])}>
+    <option value="start">起点端 · {candidate.main.stations[0].name}</option>
+    <option value="end">终点端 · {candidate.main.stations.at(-1)!.name}</option>
+   </select></label>
+   <label>主支线发车比例<select aria-label="主支线发车比例" value={ratio} onChange={e=>setRatio(+e.target.value as YService['ratio'])}>
+    <option value="2">2:1</option><option value="1">1:1</option>
+   </select></label>
+   <button className="atlas-list-button" disabled={!!opening} onClick={()=>apply(true)}>
+    {active?'应用直通设置':'启用 Y 字直通'}{cost?' · ¥'+cost.toFixed(2)+' 亿':''}
+   </button>
+  </>}
+  {active&&<button className="atlas-list-button" onClick={()=>apply(false)}>取消 Y 字直通 · 恢复独立运行</button>}
+ </details>;
+}
+
 function RailWorks({line,station,cfg,onNotice}:{line:Line;station?:Station;cfg:Schedule;onNotice:(message:string)=>void}){
  const projects=useCampaign(g=>g.game!.projects),opening=useCampaign(g=>g.opening);
  const [confirm,setConfirm]=useState(false);
@@ -123,7 +209,9 @@ function RailWorks({line,station,cfg,onNotice}:{line:Line;station?:Station;cfg:S
  </>;
 }
 
-export function AtlasDispatch({line,station,onNotice,onClose}:{line:Line;station?:Station;onNotice:(message:string)=>void;onClose:()=>void}){
+export function AtlasDispatch({line,station,section,onNotice,onClose}:{
+ line:Line;station?:Station;section?:React.ReactNode;onNotice:(message:string)=>void;onClose:()=>void;
+}){
   const game=useCampaign(g=>g.game)!;
   const snapshot=useOperations(o=>o.snapshot);
   const schedule=useOperations(o=>o.schedules.find(s=>s.lineId===line.id));
@@ -144,10 +232,20 @@ export function AtlasDispatch({line,station,onNotice,onClose}:{line:Line;station
   const waiting=station?snapshot?.stationQueues?.[station.id]||0:stats?.waiting||0;
   const depots=game.network.depots.filter(d=>line.stations.some(s=>s.id===d.connection?.stationId));
   const peers=station?transferStatus(game.network,station).filter(peer=>distance(station.position,peer.station.position)<=500):[];
+  const diagnostic=station&&snapshot?.stationDiagnostics?.[station.id];
+  const middle=station&&!isLoop(line)&&line.stations.slice(1,-1).some(s=>s.id===station.id);
+  const connect=(peer:Station)=>{
+   if(!station)return;
+   showNetwork();
+   useStore.getState().passage(station.id,peer.position,peer.id);
+   useStore.getState().set({selection:{kind:'station',id:station.id}});
+  };
   return <aside className="atlas-card atlas-dispatch" data-testid="dispatch-card" data-atlas-chrome>
     <header><span className="atlas-line" style={{color:line.color}}><TrainFront size={16}/>{line.name}</span><button aria-label="关闭调车" onClick={onClose}><X size={16}/></button></header>
-    <h2>{station?.name||'线路调度'}</h2>
+    {section||<h2>{station?.name||'线路调度'}</h2>}
     <div className="dispatch-metrics"><b>{waiting.toLocaleString()} 人候车</b></div>
+    {diagnostic&&stats&&<CongestionAdvice line={line} cfg={cfg} stats={stats} diagnostic={diagnostic}
+     peer={peers.find(p=>!p.paid)?.station} connect={connect} patch={patch} onNotice={onNotice}/>}
     <small className="dispatch-storage">运行 {stats?.trains||0} 列 / 配属 {cfg.purchased} 列 · 存车位上限 {lineStorageSlots(game.network,line)} 列</small>
     <label className="atlas-slider">高峰发车间隔 <output>{shown} 秒</output>
       <input aria-label="高峰发车间隔" type="range" min="30" max="480" step="15" value={shown}
@@ -156,6 +254,15 @@ export function AtlasDispatch({line,station,onNotice,onClose}:{line:Line;station
     </label>
     <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{trainPrice(cfg.cars).toFixed(2)} 亿</button></div>
     <RailWorks line={line} station={station} cfg={cfg} onNotice={onNotice}/>
+    {middle&&<details className="atlas-targets dispatch-service">
+     <summary>中间站拆分与支线</summary>
+     <button className="atlas-list-button" disabled={!!useCampaign.getState().opening} onClick={()=>useStore.getState().branchLine(line,station.id)}>从此站引出支线</button>
+     {line.stations.length>=4&&<button className="atlas-list-button" disabled={!!useCampaign.getState().opening} onClick={()=>{
+      useCampaign.getState().dispatch(c=>splitLine(c,line.id,station.id));
+      if(!useCampaign.getState().error)onNotice(line.name+' 已在 '+station.name+' 拆分 · 已接通付费区换乘');
+     }}>在此站拆分为两条线</button>}
+    </details>}
+    <YControls line={line} station={station} onNotice={onNotice}/>
     <details className="atlas-targets dispatch-service">
       <summary>票制与运行方式{cfg.express?' · 快车':''}{cfg.shortTurn?' · 小交路':''}</summary>
       <FareSettings value={cfg} apply={patch}/>
@@ -195,7 +302,7 @@ export function AtlasDispatch({line,station,onNotice,onClose}:{line:Line;station
     </details>
     {stats?.error&&<p className="atlas-alert">{stats.error}</p>}
     {station&&<>
-      {peers.map(peer=><button className="atlas-list-button" key={peer.station.id} disabled={peer.paid} onClick={()=>{showNetwork();useStore.getState().passage(station.id,peer.station.position,peer.station.id);}}>
+      {peers.map(peer=><button className="atlas-list-button" key={peer.station.id} disabled={peer.paid} onClick={()=>connect(peer.station)}>
         <GitBranch size={15}/>{peer.paid?'已接通':'接通付费区'} · {peer.station.name}
       </button>)}
       <TodInvestment id={station.id} tiers={['community','hub']}/>

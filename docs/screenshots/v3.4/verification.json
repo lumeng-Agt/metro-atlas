@@ -1,0 +1,99 @@
+{
+  "version": "3.4.0",
+  "checks": [
+    "2026 全网运营 净地图可见 ≥85%（88.2%）",
+    "2026 全网运营地图平移 ≥90 FPS（186.0）",
+    "列车停靠位置点击车站，打开调车且不锁镜头",
+    "点击在途列车所在区间，打开区间检视和调车",
+    "体检榜按 peakLoad 降序",
+    "体检榜按 dailyRiders 降序",
+    "体检榜按 monthlyNet 降序",
+    "线网按线号自然排序",
+    "排行榜一键定位到瓶颈站，打开候车去向与处方",
+    "瓶颈站调车与治堵处方 净地图可见 ≥85%（85.8%）",
+    "处方按钮更新真实调度并热更新运营",
+    "混合敷设草稿 净地图可见 ≥85%（87.1%）",
+    "全网运营与施工悬停 ≥90 FPS（210.3）",
+    "混合敷设施工悬停 净地图可见 ≥85%（85.5%）",
+    "中间站一键创建同制式支线草稿并预接付费区",
+    "干线以 2:1 启用直通，两端联络配线计入 CAPEX",
+    "运营 Worker 实际派发跨越 Y 字联络区间的列车",
+    "在支线调车卡改为终点端、1:1 原配线复用",
+    "实机拆分保留前后各三站、新增付费换乘、现金守恒",
+    "免安装 ZIP CRC 校验并完整解压",
+    "解压后运行 ShenzhenSubwayBuilder.exe，离线修轨通车",
+    "解压后运行 开始游戏.cmd，离线修轨通车",
+    "零外网请求、零运行报错"
+  ],
+  "shots": [
+    "01-line-health-rankings.png",
+    "02-station-diagnosis.png",
+    "03-mixed-draft.png",
+    "04-build-hover.png",
+    "05-y-service-2-to-1.png",
+    "06-y-service-1-to-1.png",
+    "07-split-action.png",
+    "08-split-network.png",
+    "09-portable-exe.png",
+    "10-portable-cmd.png"
+  ],
+  "mapCoverage": [
+    {
+      "scene": "2026 全网运营",
+      "share": 0.8821089714205995
+    },
+    {
+      "scene": "瓶颈站调车与治堵处方",
+      "share": 0.8576748295998087
+    },
+    {
+      "scene": "混合敷设草稿",
+      "share": 0.8707676130022322
+    },
+    {
+      "scene": "混合敷设施工悬停",
+      "share": 0.854605706452107
+    }
+  ],
+  "performance": [
+    {
+      "scene": "2026 全网运营地图平移",
+      "frames": 766,
+      "fps": 186.00919104238088,
+      "p95CpuMs": 10
+    },
+    {
+      "scene": "全网运营与施工悬停",
+      "frames": 539,
+      "fps": 210.27946062145787,
+      "p95CpuMs": 5
+    }
+  ],
+  "externalRequests": [],
+  "errors": [],
+  "portable": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "startMs": 1961
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "startMs": 1284
+    }
+  ],
+  "completed": true,
+  "display": {
+    "refreshHz": 240,
+    "scale": 1,
+    "version": "3.4.0"
+  },
+  "viewport": [
+    1600,
+    980
+  ],
+  "archive": {
+    "entries": 706,
+    "bytes": 166609286,
+    "sha256": "4972452cfae6d0d83bafce1fb9cf9a46bbff8fb261ce107bfc189e90d43cf343"
+  }
+}

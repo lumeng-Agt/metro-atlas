@@ -328,6 +328,18 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    <tr><th>步行圈人口</th><td>{(a.people/1e4).toFixed(1)} 万</td><td>{(b.people/1e4).toFixed(1)} 万</td></tr>
    <tr><th>运行用时</th><td>{a.minutes.toFixed(1)} 分</td><td>{b.minutes.toFixed(1)} 分</td></tr>
  </tbody></table>;
+ const sectionCard=selectedSegment&&selectedLine&&(()=>{
+  const section=evaluateSegment(selectedLine,selectedSegment);
+  const from=selectedLine.stations.find(st=>st.id===selectedSegment.from),to=selectedLine.stations.find(st=>st.id===selectedSegment.to);
+  return <section className="dispatch-section" data-testid="segment-card">
+   <h2>{from?.name} ↔ {to?.name}</h2>
+   <small>{(section.length/1000).toFixed(2)} km · {METHODS[section.method].label} · 设计 {section.speed} km/h</small>
+   {section.length>=INFILL_MIN_LENGTH&&<button className="atlas-primary" disabled={!!g.opening}
+    onClick={()=>useStore.getState().infillStation()}>在此区间增设新站</button>}
+   {s.xray?<small>拖动青色区间控制点可调整曲线。</small>:
+    <button onClick={()=>useStore.getState().set({xray:true})}>地下 X-Ray 精修</button>}
+  </section>;
+ })();
  const drawers={archive:'1992—2026 历史档案',growth:'单线生长履历',report:'阶段对比白皮书',save:'存档中心',network:'我的线网与调车',advanced:'进阶精修',finance:'城市资金账本'};
  return <>
  {g.menu?<StartMenu enter={enter} open={()=>navigate('archive')} onRestore={()=>restore('自动保存')}/>:c&&<>
@@ -352,22 +364,8 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
     {lastCompleted&&s.tool!=='build'&&<div className="atlas-last-mandate"><small>{lastCompleted.title}</small><GradeBadge grade={rating(lastCompleted).grade}/></div>}
     </>:<button className="atlas-list-button" onClick={()=>navigate('report')}>查看使命履历</button>}</>}
    </aside>}
-   {selectedLine&&selectedSegment&&!drawer&&(()=>{
-     const section=evaluateSegment(selectedLine,selectedSegment);
-     const from=selectedLine.stations.find(st=>st.id===selectedSegment.from),to=selectedLine.stations.find(st=>st.id===selectedSegment.to);
-     return <aside className="atlas-card atlas-dispatch" data-testid="segment-card" data-atlas-chrome>
-      <header><span style={{color:selectedLine.color}}>{selectedLine.name} · 运营区间</span>
-       <button aria-label="关闭区间检视" onClick={()=>useStore.getState().set({selection:null})}><X size={16}/></button>
-      </header>
-      <h2>{from?.name} ↔ {to?.name}</h2>
-      <small>{(section.length/1000).toFixed(2)} km · {METHODS[section.method].label} · 设计 {section.speed} km/h</small>
-      {section.length>=INFILL_MIN_LENGTH&&<button className="atlas-primary" disabled={!!useCampaign.getState().opening}
-       onClick={()=>useStore.getState().infillStation()}>在此区间增设新站</button>}
-      {s.xray?<small>拖动青色区间控制点可调整曲线。</small>:
-       <button onClick={()=>useStore.getState().set({xray:true})}>地下 X-Ray 精修</button>}
-     </aside>;
-    })()}
-    {selectedLine&&!selectedSegment&&!drawer&&<AtlasDispatch key={selectedStation?.id||selectedLine.id} line={selectedLine} station={selectedStation} onNotice={setNotice} onClose={()=>useStore.getState().set({selection:null})}/>}
+    {selectedLine&&!drawer&&<AtlasDispatch key={selectedStation?.id||selectedSegment?.id||selectedLine.id}
+     line={selectedLine} station={selectedStation} section={sectionCard} onNotice={setNotice} onClose={()=>useStore.getState().set({selection:null})}/> }
    {depot&&!drawer&&<aside className="atlas-card atlas-dispatch" data-atlas-chrome><header><b>{depot.name}</b><button onClick={()=>useStore.getState().set({selection:null})}>关闭</button></header><button onClick={()=>useStore.getState().set({tool:'depot-connect'})}>连接正线</button>
     {depot.connection?<TodInvestment id={depot.id} tiers={['depot']}/>:<small>接入运营正线后可开发车辆段上盖。</small>}
    </aside>}
@@ -421,7 +419,10 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
     {awarded&&awarded>result.grade&&<small>已结算至{MANDATE_GRADES[awarded]}</small>}
    </div>;
   })}</>}
- {drawer==='network'&&<><NetworkOverview onResume={()=>navigate(null)}/>{c?.network.lines.map(l=><button className="atlas-archive-row" key={l.id} onClick={()=>{navigate(null);useStore.getState().set({selection:{kind:'station',id:l.stations[0].id}});safeFly(l.stations[0].position);}}>调度 {l.name}</button>)}</>}
+ {drawer==='network'&&<NetworkOverview onResume={()=>navigate(null)} onDispatch={station=>{
+  navigate(null);useOperations.getState().set({layer:'none',followMode:false,cameraFollow:false});
+  useStore.getState().set({selection:{kind:'station',id:station.id},tool:'select',xray:false});safeFly(station.position);
+ }}/>}
  {drawer==='advanced'&&<>
    <button className="atlas-list-button" onClick={()=>{navigate(null);toggleXRay();}}>X-Ray 站厅与配线</button>
    <button className="atlas-list-button" onClick={()=>{navigate(null);showNetwork();useStore.getState().set({tool:'depot',depotDraft:[],depotLine:null});setNotice('点击圈定车辆段，Enter 闭合边界');}}>圈建车辆段</button>

@@ -8,6 +8,7 @@ interface State {
  buildMethod:Method;preferNewLine:boolean;cityColors:boolean;blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];depotLine:string|null;passageStart:string|null;
  edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:(name?:string)=>void;extendLine:(line:Line,stationId:string)=>void;addStation:(p:Point)=>void;withdraw:()=>void;cancelBuild:()=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;infillStation:()=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
  applyBuildMethod:()=>string|undefined; toggleDraftSegment:(id:string)=>string|undefined;
+ branchLine:(line:Line,stationId:string)=>void;
 }
 function restore(){try{return validateBlueprint(JSON.parse(localStorage.getItem('sz-blueprint-v1')||'null'));}catch{return blank();}}
 export const useStore=create<State>((set,get)=>({
@@ -17,6 +18,22 @@ export const useStore=create<State>((set,get)=>({
  undo:()=>{const s=get();if(s.past.length){const target=s.past.at(-1)!,exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:s.past.slice(0,-1),future:[s.blueprint,...s.future],activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已撤销上一步'});}},
  redo:()=>{const s=get();if(s.future.length){const target=s.future[0],exists=target.lines.some(l=>l.id===s.activeLine);set({blueprint:target,past:[...s.past,s.blueprint],future:s.future.slice(1),activeLine:exists?s.activeLine:null,tool:s.tool==='build'&&!exists?'select':s.tool,selection:null,passageStart:null,notice:'已重做'});}},
  extendLine:(line,stationId)=>{if(isLoop(line)||window.__SZ_CAMPAIGN?.state().opening)return;window.dispatchEvent?.(new Event('sz-plan-before-build'));const s=get(),end=line.stations.find(st=>st.id===stationId);if(!end||![line.stations[0].id,line.stations.at(-1)!.id].includes(stationId))return;const id=uid();s.edit(b=>b.lines.push({id,name:line.name+' · 延伸段',color:line.color,formation:line.formation,extension:{lineId:line.id,stationId,prepend:stationId===line.stations[0].id},stations:[{...structuredClone(end),id:uid()}],segments:[]}));set({activeLine:id,tool:'build',selection:null,xray:false,notice:'延伸 '+line.name+' · 竣工后贯通原线运营'});},
+ branchLine:(line,stationId)=>{
+  const station=line.stations.slice(1,-1).find(st=>st.id===stationId);
+  if(!station||isLoop(line)||window.__SZ_CAMPAIGN?.state().opening)return;
+  window.dispatchEvent?.(new Event('sz-plan-before-build'));
+  const s=get(),id=uid(),name=line.name+'支线';
+  const names=new Set([...s.blueprint.lines,...(window.__SZ_CAMPAIGN?.state().game?.network.lines||[])].map(l=>l.name));
+  let uniqueName=name,n=2;
+  while(names.has(uniqueName))uniqueName=name+n++;
+  s.edit(b=>{
+   const first={...structuredClone(station),id:uid(),trackwork:'double' as const,civilCost:undefined};
+   connectMagnet(b,first,station);
+   b.lines.push({id,name:uniqueName,color:line.color,formation:line.formation,stations:[first],segments:[]});
+  });
+  set({activeLine:id,tool:'build',preferNewLine:true,formation:line.formation,color:line.color,selection:null,xray:false,
+   notice:'已接入 '+station.name+' 付费区 · 继续落站修筑支线'});
+ },
  newLine:name=>{if(window.__SZ_CAMPAIGN?.state().opening)return;window.dispatchEvent?.(new Event('sz-plan-before-build'));const s=get(),id=uid();
  const network=window.__SZ_CAMPAIGN?.state().game?.network;
  const names=new Set([...s.blueprint.lines,...(network?.lines||[])].map(l=>l.name));
