@@ -4,6 +4,7 @@ import {distance,curve,defaultExits,uid,depotSite,offset,isLoop} from './engine'
 export const MONTH_SECONDS=45;
 export function clockStep(progress:number,simulatedSeconds:number){const total=progress+Math.max(0,simulatedSeconds)/(MONTH_SECONDS*60);return {months:Math.floor(total),progress:total-Math.floor(total)};}
 export const FORMATION_LABELS={
+ '4A':['经济编组','短站台 · 低成本起步'],
  '6B':['轻巧支线','好拐弯 · 最省钱'],
  '6A':['市区干线','均衡主力'],
  '8A':['跨区快线','超长车 · 飞驰关外'],

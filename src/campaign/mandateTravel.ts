@@ -1,6 +1,6 @@
 import {curve,distance,paidTransfers,transferKey,isLoop} from '../engine';
 import {scheduledExpressStop,runningTime,scheduleError,throughJunction} from '../simulation/kernel';
-import {defaultSchedule,type Schedule} from '../simulation/types';
+import {lineSchedule,type Schedule} from '../simulation/types';
 import type {Blueprint,HistoryStation,Line,Station} from '../types';
 
 interface Edge {to:number;via:number[];seconds:number;transfer?:boolean;paid?:boolean}
@@ -35,7 +35,7 @@ function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
 function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>):RailGraph{
  const graph:RailGraph={stations:[],lines:[],edges:[],loops:[]};
  for(const [i,line] of bp.lines.entries()){
-  const schedule={...defaultSchedule(line.id),cars:line.formation==='8A'?8:6,...schedules.find(s=>s.lineId===line.id)};
+  const schedule=lineSchedule(line,schedules);
   if(line.stations.length<2||inactive.has(line.id)||!schedule.purchased||scheduleError(bp,line,schedule))continue;
   const start=graph.stations.length;
   graph.stations.push(...line.stations);

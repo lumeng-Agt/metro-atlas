@@ -4,7 +4,7 @@ import {useStore} from './store';
 import {useCampaign,operativeBlueprint} from './campaign/state';
 import {book} from './campaign/model';
 import {useOperations,updateSchedule,follow} from './simulation/client';
-import {defaultSchedule} from './simulation/types';
+import {lineSchedule} from './simulation/types';
 import {scheduleError} from './simulation/kernel';
 import {requiredFleet} from './intuitive';
 import {depotCapacity} from './engine';
@@ -12,7 +12,7 @@ const duration=(n:number)=>`${Math.floor(n/60)}分${Math.round(n%60)}秒`;
 const phases={walk:'步行中',queue:'站台候车',ride:'车内通勤',transfer:'换乘步行',arrived:'已抵达',ground:'转地面'};
 export default function Operations(){
  const o=useOperations(),s=useStore(),g=useCampaign(),[selected,setSelected]=useState(''),[short,setShort]=useState(''),[express,setExpress]=useState(false),bp=operativeBlueprint();
- const line=bp.lines.find(l=>l.id===selected)||bp.lines[0],cfg=line?(o.schedules.find(c=>c.lineId===line.id)||defaultSchedule(line.id)):null,snap=o.snapshot,citizen=snap?.citizen;
+ const line=bp.lines.find(l=>l.id===selected)||bp.lines[0],cfg=line?lineSchedule(line,o.schedules):null,snap=o.snapshot,citizen=snap?.citizen;
  const target=line?.stations.find(st=>st.id===(short||cfg?.shortTurn)),needsTurn=target&&!['turnback','double'].includes(target.trackwork),needsPassing=express&&!line?.stations.some(st=>st.trackwork==='passing');
  const slots=line?Math.max(6,bp.depots.filter(d=>line.stations.some(st=>st.id===d.connection?.stationId)).reduce((n,d)=>n+depotCapacity(d.polygon),0)):6,required=line&&cfg?requiredFleet(line,cfg.peak):6;
  const upgrade=(kind:'turnback'|'passing')=>{const st=kind==='turnback'?target:(line?.stations.slice(1,-1).find(st=>st.id!==target?.id&&st.trackwork!=='turnback')||line?.stations.find(st=>st.id!==target?.id&&st.trackwork!=='turnback'));if(!st||!line)return;g.mutate(c=>{const cost=kind==='turnback'?.6:1.2;if(!c.infinite&&c.cash<cost)throw Error('配线升级资金不足，请点击资金账本融资');const station=c.network.lines.flatMap(l=>l.stations).find(x=>x.id===st.id);if(!station)throw Error('请选择通车车站');station.trackwork=kind;book(c,'CAPEX',station.name+(kind==='turnback'?' · 折返渡线':' · 四线越行站台'),-cost);});if(useCampaign.getState().error)return;updateSchedule(line.id,kind==='turnback'?{shortTurn:st.id}:{express:true});};

@@ -1,13 +1,13 @@
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
-import {distance,transferStatus,TRACKS,depotCapacity} from '../engine';
+import {distance,transferStatus,TRACKS,depotCapacity,isLoop} from '../engine';
 import {lineStorageSlots,throughJunction,scheduledExpressStop} from '../simulation/kernel';
-import {TOD_TIERS,TRAIN_PRICE,defaultSchedule,type Schedule,type TodTier} from '../simulation/types';
+import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type TodTier} from '../simulation/types';
 import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {todMonthlyIncome,setThrough,setShortTurn,setExpress} from './model';
+import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
@@ -86,11 +86,48 @@ function ExpressControls({line,cfg,station,patch}:{line:Line;cfg:Schedule;statio
  </>;
 }
 
-export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station;onClose:()=>void}){
+function RailWorks({line,station,cfg,onNotice}:{line:Line;station?:Station;cfg:Schedule;onNotice:(message:string)=>void}){
+ const projects=useCampaign(g=>g.game!.projects),opening=useCampaign(g=>g.opening);
+ const [confirm,setConfirm]=useState(false);
+ const loop=isLoop(line),last=line.stations.at(-1)!;
+ const terminal=!!station&&!loop&&line.stations.length>=3&&(station.id===line.stations[0].id||station.id===last.id);
+ const refund=useMemo(()=>railSalvage(line,{kind:'line'}),[line]);
+ const expansions=([6,8] as const).map(cars=>({cars,label:cars===6?'四改六扩编改造':'六改八快线扩编',
+  quote:expansionQuote(line,cfg,cars,projects)}));
+ const run=(action:(game:NonNullable<ReturnType<typeof useCampaign.getState>['game']>)=>number,success:(amount:number)=>string)=>{
+  let amount=0;
+  useCampaign.getState().dispatch(c=>{amount=action(c);});
+  if(!useCampaign.getState().error){setConfirm(false);onNotice(success(amount));}
+ };
+ const dismantle=(target:Parameters<typeof removeRail>[2])=>run(c=>removeRail(c,line.id,target),
+  amount=>'已更新 '+line.name+' · 回收 ¥'+amount.toFixed(1)+' 亿');
+ return <>
+  <details className="atlas-targets dispatch-service">
+   <summary>编组与站台扩编 · {cfg.cars} 节</summary>
+   <small>单列 {trainCapacity(line.formation,cfg.cars).toLocaleString('zh-CN')} 人 · 最短站台 {Math.min(...line.stations.map(s=>s.platform))} m</small>
+   {expansions.filter(({quote})=>quote.needed).map(({cars,label,quote})=><button className="atlas-list-button" key={cars}
+    disabled={!!opening||cars===8&&cfg.cars<6} title={cars===8&&cfg.cars<6?'先完成四改六':`站台 ¥${quote.civil.toFixed(2)} 亿 · 加挂 ¥${quote.fleet.toFixed(2)} 亿`}
+    onClick={()=>run(c=>expandLine(c,line.id,cars),amount=>label+'完成 · 扣款 ¥'+amount.toFixed(2)+' 亿')}>
+    {label} · ¥{quote.total.toFixed(2)} 亿
+   </button>)}
+  </details>
+  <details className="atlas-targets dispatch-service dispatch-demolition" onToggle={event=>{if(!event.currentTarget.open)setConfirm(false);}}>
+   <summary>末端退缩与拆线</summary>
+   {terminal&&<button className="atlas-list-button" disabled={!!opening} onClick={()=>dismantle({kind:'terminal',stationId:station.id})}>撤除本末端站 · 回收 35% 残值</button>}
+   {loop&&<button className="atlas-list-button" disabled={!!opening} onClick={()=>dismantle({kind:'closure'})}>解除环线合龙段</button>}
+   <button className="atlas-list-button" disabled={!!opening} onClick={()=>confirm?dismantle({kind:'line'}):setConfirm(true)}>
+    {confirm?'确认拆除 · 回收 ¥'+refund.toFixed(1)+' 亿':'拆除本线'}
+   </button>
+   {confirm&&<button className="atlas-list-button" onClick={()=>setConfirm(false)}>取消拆除</button>}
+  </details>
+ </>;
+}
+
+export function AtlasDispatch({line,station,onNotice,onClose}:{line:Line;station?:Station;onNotice:(message:string)=>void;onClose:()=>void}){
   const game=useCampaign(g=>g.game)!;
   const snapshot=useOperations(o=>o.snapshot);
   const schedule=useOperations(o=>o.schedules.find(s=>s.lineId===line.id));
-  const cfg=schedule||{...defaultSchedule(line.id),cars:line.formation==='8A'?8:6};
+  const cfg=schedule||lineSchedule(line);
   const stats=snapshot?.lines.find(l=>l.id===line.id);
   const [interval,setInterval]=useState<number|null>(null);
   const shown=interval??cfg.peak;
@@ -117,13 +154,14 @@ export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station
         onChange={e=>setInterval(+e.target.value)} onPointerUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}
         onKeyUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}/>
     </label>
-    <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{TRAIN_PRICE.toFixed(2)} 亿</button></div>
+    <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{trainPrice(cfg.cars).toFixed(2)} 亿</button></div>
+    <RailWorks line={line} station={station} cfg={cfg} onNotice={onNotice}/>
     <details className="atlas-targets dispatch-service">
       <summary>票制与运行方式{cfg.express?' · 快车':''}{cfg.shortTurn?' · 小交路':''}</summary>
       <FareSettings value={cfg} apply={patch}/>
       {line.stations.length>=3&&<details className="atlas-targets dispatch-service">
        <summary>双端小交路{cfg.shortTurn?' · 运行中':''}</summary>
-       <ShortTurnControls key={line.id} line={line} cfg={cfg}/>
+       <ShortTurnControls key={line.stations[0].id+line.stations.at(-1)!.id} line={line} cfg={cfg}/>
       </details>}
       {line.stations.length>=5&&<details className="atlas-targets dispatch-service">
        <summary>大站快车{cfg.express?' · 运行中':''}</summary>

@@ -5,7 +5,7 @@ import type {Feature,FeatureCollection} from 'geojson';
 import type {HistoryStation,Point} from './types';
 import {useStore} from './store';
 import {useCampaign} from './campaign/state';
-import {curve,distance,offset,stationPolygon,isLoop} from './engine';
+import {curve,distance,offset,stationPolygon,isLoop,METHODS} from './engine';
 import {stationPreview,WALK_RADIUS} from './smartPreview';
 import {litFootprints} from './buildingFootprints';
 export interface HoverHint {x:number;y:number;message:string;detail:string;blocked:boolean;transfer:boolean;reference?:HistoryStation;rubber?:{x:number;y:number;text:string}}
@@ -16,7 +16,7 @@ export function attachSmartPreview(map:MLMap,hint:(v:HoverHint|null)=>void,posit
  map.addLayer({id:'smart-walk',type:'fill',source:'smart-preview',filter:['==','kind','walk'],paint:{'fill-color':'#ffd578','fill-opacity':.08}});
  map.addLayer({id:'smart-walk-ring',type:'line',source:'smart-preview',filter:['==','kind','walk'],paint:{'line-color':'#ffdc8b','line-opacity':.5,'line-width':1.5,'line-dasharray':[2,3]}});
  map.addLayer({id:'smart-rubber-glow',type:'line',source:'smart-preview',filter:['==','kind','rubber'],paint:{'line-color':['get','color'],'line-opacity':.16,'line-width':14}});
- map.addLayer({id:'smart-rubber',type:'line',source:'smart-preview',filter:['==','kind','rubber'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-opacity':.9,'line-width':4,'line-dasharray':[3,2]}});
+ map.addLayer({id:'smart-rubber',type:'line',source:'smart-preview',filter:['==','kind','rubber'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-opacity':.9,'line-width':4,'line-dasharray':['case',['==',['get','underground'],true],['literal',[2.2,1.4]],['literal',[1,0]]]}});
  map.addLayer({id:'smart-platform',type:'fill',source:'smart-preview',filter:['==','kind','station'],paint:{'fill-color':['get','color'],'fill-opacity':.5}});
  map.addLayer({id:'smart-platform-edge',type:'line',source:'smart-preview',filter:['==','kind','station'],paint:{'line-color':['get','color'],'line-width':2.5}});
  map.addLayer({id:'smart-interchange',type:'circle',source:'smart-preview',filter:['==','kind','transfer'],paint:{'circle-radius':26,'circle-color':'#72efd0','circle-opacity':.2,'circle-stroke-color':'#98ffe1','circle-stroke-width':3}});
@@ -39,7 +39,7 @@ export function attachSmartPreview(map:MLMap,hint:(v:HoverHint|null)=>void,posit
  }
  }else if(lit){lit=false;litAt=null;source('smart-lit-buildings',[]);}
  if(v.target&&!v.reason)features.push(geo('Point',v.position,{kind:'transfer'}));
- let rubber:HoverHint['rubber'];if(v.rubber){features.push(geo('LineString',v.rubber.points,{kind:'rubber',color}));const q=map.project(v.rubber.points[32]);rubber={x:q.x,y:q.y,text:(v.rubber.reason==='跨湾海底盾构'?'跨湾海底盾构 · ':'')+'+'+(v.rubber.length/1000).toFixed(1)+' km · 约 ¥'+v.rubber.cost.toFixed(1)+' 亿'};}
+ let rubber:HoverHint['rubber'];if(v.rubber){features.push(geo('LineString',v.rubber.points,{kind:'rubber',color,underground:v.rubber.method==='tunnel'||v.rubber.method==='cut'}));const q=map.project(v.rubber.points[32]);rubber={x:q.x,y:q.y,text:(v.rubber.reason==='跨湾海底盾构'?v.rubber.reason:METHODS[v.rubber.method].label)+' · +'+(v.rubber.length/1000).toFixed(1)+' km · 约 ¥'+v.rubber.cost.toFixed(1)+' 亿'};}
  source('smart-preview',features);const q=map.project(v.position),width=map.getContainer().clientWidth,height=map.getContainer().clientHeight;
  const hintX=Math.max(180,Math.min(width-190,q.x)),hintY=Math.max(150,Math.min(height-240,q.y-64));if(rubber&&Math.abs(rubber.x-hintX)<270&&rubber.y+20>hintY-85&&rubber.y+20<hintY+10)rubber.y=hintY+8;
  const value:HoverHint={x:hintX,y:hintY,message:v.extension?'↗ 点击顺延【'+v.extension.line.name+'】（贯通运营）':v.message,detail:'📍 '+v.area.text+' · '+(v.reason?'移向陆地上的发光楼群即可继续':v.target?'⇄ 与【'+v.target.name+'】共站换乘':v.road?'顺路设站 · 零拆迁费':'深埋地下设站 · 零拆迁费'),blocked:!!v.reason,transfer:!!v.target,reference:v.reference,rubber};

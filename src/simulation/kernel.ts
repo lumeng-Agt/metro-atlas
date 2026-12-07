@@ -2,7 +2,7 @@ import {HOTSPOTS} from '../cityData';
 import {cityPulse,inPulseZone,pulseStation,type CityPulse,type PulseObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,Station,Line,EngineeringData,Method} from '../types';
 import {curve,distance,depotCapacity,pathLength,offset,isLoop,paidTransfers,transferKey,evaluateSegment} from '../engine';
-import {defaultSchedule,type Schedule,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle,TOD_TIERS,type TodCatchment} from './types';
+import {lineSchedule,trainCapacity,type Schedule,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle,TOD_TIERS,type TodCatchment} from './types';
 
 // Development dates are gameplay demand activation dates, independent of ghost rail geometry.
 export const HUBS:[string,number,number,number][]=[['罗湖口岸',114.117,22.532,1998],['皇岗口岸',114.067,22.523,1998],['东门',114.119,22.55,1998],['华强北',114.084,22.548,1998],['福田中心区',114.055,22.543,1998],['南山科技园',113.944,22.545,2005],['华侨城',113.988,22.54,2005],['世界之窗',113.974,22.536,2005],['宝安中心',113.884,22.554,2009],['深圳北站',114.029,22.609,2011],['龙华',114.02,22.655,2008],['布吉',114.12,22.607,2005],['大运',114.218,22.695,2011],['车公庙',114.025,22.536,2016],['前海湾',113.897,22.539,2016],['后海',113.939,22.516,2016],['留仙洞',113.945,22.581,2016],['机场枢纽',113.814,22.64,2016],['光明科学城',113.948,22.766,2018],['坪山高新区',114.36,22.7,2018]];
@@ -52,6 +52,7 @@ export function scheduleError(bp:Blueprint,line:Line,s:Schedule){
   if(!peer||peer.id===line.id||peer.formation!==line.formation||isLoop(line)||isLoop(peer))return '贯通线路必须采用相同制式，且两线均有首末站';
   const junction=throughJunction(line,peer);
   if(!junction||junction.from.trackwork!=='link'||junction.to.trackwork!=='link')return '贯通衔接站需同时建有跨线联络线（260m 内）';
+  if(s.cars*(line.formation==='6B'?20:23.25)>Math.min(...peer.stations.map(x=>x.platform))+1)return '贯通编组超过对端站台有效长度';
  }
  if(![s.peak,s.normal,s.low].every(x=>Number.isFinite(x)&&x>=30&&x<=3600)||!Number.isInteger(s.purchased)||s.purchased<0||s.purchased>300||![4,6,8].includes(s.cars)||![s.fare,s.perKm].every(x=>Number.isFinite(x)&&x>=0&&x<=100))return '发车间隔 30–3600 秒，车辆 0–300 列，票价不可为负';
  if(s.cars* (line.formation==='6B'?20:23.25)>Math.min(...line.stations.map(x=>x.platform))+1)return '编组长度超过本站台有效长度';
@@ -68,7 +69,7 @@ export class Simulation {
  stationBoardings=new Map<string,number>();maxTransferQueue=0;fareDemand=0;fareRevenue=0;energyYuan=0;time=7*3600;generated=0;arrived=0;ground=0;railChosen=0;sequence=0;trainSeq=0;stations:Station[]=[];stationLines:number[]=[];edges:Edge[]=[];offsets=new Uint32Array();targets=new Uint32Array();edgeIds=new Uint32Array();weights=new Float64Array();pops:Pop[]=[];groups:Group[]=[];trains:Train[]=[];schedules:Schedule[]=[];queues:number[][]=[];nextDepart:number[]=[];slots:number[]=[];coverageIds:string[]=[];buildingCoverage=0;populationCoverage=0;peakLoads:number[]=[];errors:string[]=[];sectionFlow:Float64Array;odFlow=new Map<number,number>();roadDistances=new Map<string,number>();
  constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
-  this.schedules=bp.lines.map(l=>({...defaultSchedule(l.id),cars:l.formation==='8A'?8:6,...schedules.find(s=>s.lineId===l.id)}));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i]));
+  this.schedules=bp.lines.map(l=>lineSchedule(l,schedules));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i]));
   this.slots=bp.lines.map(l=>lineStorageSlots(bp,l));this.peakLoads=bp.lines.map(()=>0);this.nextDepart=bp.lines.map(()=>this.time);this.departures=bp.lines.map(()=>0);
   const index=new Map(this.stations.map((s,i)=>[s.id,i]));
   const add=(e:Edge)=>{this.edges.push(e,{...e,a:e.b,b:e.a,points:[...e.points].reverse()});};
@@ -198,7 +199,8 @@ export class Simulation {
   this.generated=previous.generated;this.railChosen=previous.railChosen;this.arrived=previous.arrived;
   this.dailyRailBase=previous.dailyRailBase;this.dailyGeneratedBase=previous.dailyGeneratedBase;
   this.ground=previous.ground;this.fareDemand=previous.fareDemand;this.fareRevenue=previous.fareRevenue;this.energyYuan=previous.energyYuan;
-  this.stationBoardings=new Map(previous.stationBoardings);this.maxTransferQueue=previous.maxTransferQueue;
+  const activeStations=new Set(this.stations.map(s=>s.id));
+  this.stationBoardings=new Map([...previous.stationBoardings].filter(([id])=>activeStations.has(id)));this.maxTransferQueue=previous.maxTransferQueue;
   const edgeKey=(sim:Simulation,e:Edge)=>[sim.stations[e.a].id,sim.stations[e.b].id,e.line>=0?sim.bp.lines[e.line].id:'transfer'].join('|');
   const edges=new Map(this.edges.map((e,i)=>[edgeKey(this,e),i]));
   const stations=new Map(this.stations.map((s,i)=>[s.id,i]));
@@ -246,7 +248,7 @@ export class Simulation {
    while(split<current.length-1&&progress>=this.edges[current[split]].length)progress-=this.edges[current[split++]].length;
    const cursor=parts.slice(begin,t.cursor).reduce((n,p)=>n+p!.length,0)+split;
    fleet[line]++;surviving.set(t.id,split);
-   this.trains.push({...t,line,route,cursor,passengers:[],progress,
+   this.trains.push({...t,line,route,cursor,passengers:[],progress,capacity:trainCapacity(this.bp.lines[line].formation,this.schedules[line].cars),
     velocity:Math.min(t.velocity,this.edges[route[cursor]].limit),circulating:t.circulating&&begin===0&&end===parts.length});
   }
   this.demandCount=this.pops.length;
@@ -304,7 +306,7 @@ export class Simulation {
   const departure=this.departures[i]++,short=!!s.shortTurn&&Math.floor(departure/2)%2===1;
   const route=this.trainRoute(i,short,departure%2===1),circulating=!short&&isLoop(line);
   if(!route.length)return;
-  const train:Train={id:++this.trainSeq,line:i,route,cursor:0,progress:0,velocity:0,dwell:25,passengers:[],capacity:s.cars*(line.formation==='6B'?240:310),delay:0,express:s.express&&departure%3===0,departed:this.time,circulating};const waiting=this.queues[this.edges[route[0]].a].reduce((n,id)=>n+(this.groups.find(g=>g.id===id)?.n||0),0);train.dwell=dwellTime(waiting,this.stations[this.edges[route[0]].a].platform*2);train.delay=Math.max(0,train.dwell-25);this.trains.push(train);this.board(train);}
+  const train:Train={id:++this.trainSeq,line:i,route,cursor:0,progress:0,velocity:0,dwell:25,passengers:[],capacity:trainCapacity(line.formation,s.cars),delay:0,express:s.express&&departure%3===0,departed:this.time,circulating};const waiting=this.queues[this.edges[route[0]].a].reduce((n,id)=>n+(this.groups.find(g=>g.id===id)?.n||0),0);train.dwell=dwellTime(waiting,this.stations[this.edges[route[0]].a].platform*2);train.delay=Math.max(0,train.dwell-25);this.trains.push(train);this.board(train);}
  // Populate newly commissioned routes immediately, spaced along both directions.
  launchBasicService(lineIds:string[]){for(let i=0;i<this.bp.lines.length;i++){
  if(!lineIds.includes(this.bp.lines[i].id))continue;const cap=Math.min(6,this.slots[i],this.schedules[i].purchased),perDirection=Math.ceil(cap/2);

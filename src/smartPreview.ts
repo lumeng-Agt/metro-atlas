@@ -21,9 +21,9 @@ export function stationPreview(network:Blueprint,p:Point,active:Line|undefined,f
  const hotspot=HOTSPOTS.filter(h=>h.year<=year).reduce((n,h)=>n+h.heat*.3*Math.max(0,1-distance(h.position,position)/1200),0);
  const people=Math.round(residents+hotspot),heat=people>=30000?'🔥 客流极旺':people>=7000?'👍 客流良好':'🍃 客流稀少';
  const message=reason||(people>=7000?heat+' · 覆盖约 '+(people/10000).toFixed(1)+' 万人':heat+' · 建议移向发光楼群');
- const station:Station=closing?first!:{...makeStation(position,formation,(active?.stations.length||0)+1),name:target?.name||reference?.name||stationName(position,network.lines.flatMap(l=>l.stations),nearbyCrossing(position,roadCandidates(position))||road.name,target?.name),position,angle,exits:defaultExits(position,angle)};
+ const station:Station=closing?first!:{...makeStation(position,formation,(active?.stations.length||0)+1),name:target?.name||reference?.name||stationName(position,network.lines.flatMap(l=>l.stations),nearbyCrossing(position,roadCandidates(position))||road.name,target?.name),position,angle,exits:defaultExits(position,angle),...(active?.extension&&first&&{platform:first.platform})};
  const extension=!reason&&!preferNewLine&&active?.stations.length===0?extensionTarget(network.lines.filter(l=>l.id!==active.id&&!l.extension),p):undefined;
- let rubber:{points:Point[];length:number;cost:number;reason:string}|null=null;
+ let rubber:{points:Point[];length:number;cost:number;reason:string;method:Exclude<Method,'auto'>}|null=null;
  let segment:Segment|undefined;
  if(last&&active&&!closed){
   const crossing=qianhaiTunnel(last.position,position);
@@ -32,7 +32,7 @@ export function stationPreview(network:Blueprint,p:Point,active:Line|undefined,f
   const v=evaluateSegment(line,segment);
   if(method==='auto'&&bayTunnel(v.points))segment.method='tunnel';
   if(strict&&!reason)reason=trackBoundary(v.points,segment.method);
-  rubber={points:v.points,length:v.length,reason:v.reason,cost:v.cost+(closing?0:station.platform/140*1.8+.24)};
+  rubber={points:v.points,length:v.length,reason:v.reason,method:v.method,cost:v.cost+(closing?0:station.platform/140*1.8+.24)};
  }
  const closureHint=closing?'点击首站合龙 · '+(segment?.method==='tunnel'&&qianhaiTunnel(last!.position,position)?'跨湾海底盾构':'连接首末站'):'';
  return {position,station,target,extension,closing,segment,area:areaAt(position),reference,road:!target&&!!road.name,reason,message:reason||closureHint||message,buildings,people,rubber};

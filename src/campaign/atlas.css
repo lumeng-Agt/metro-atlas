@@ -113,6 +113,8 @@
 .atlas-tools .atlas-lens{display:flex;align-items:center;gap:5px;padding:0 4px;font-size:11px;white-space:nowrap}
 .atlas-lens select,.atlas-ribbon .atlas-line-name{border:1px solid var(--atlas-edge);border-radius:7px;background:var(--atlas-soft);padding:6px;font-size:12px}
 .atlas-ribbon .atlas-line-name{width:91px}
+.atlas-portions{display:flex;gap:6px;font-variant-numeric:tabular-nums}
+.atlas-portions span+span{border-left:1px solid var(--atlas-edge);padding-left:6px}
 .atlas-lens-legend{position:fixed;bottom:27px;left:18px;max-width:calc(50vw - 256px);background:var(--atlas-paper);border:1px solid var(--atlas-edge);border-radius:7px;padding:5px 8px;font-size:11px;line-height:1.35;pointer-events:none}
 .atlas-live .atlas-congestion{background:#b44c2219;color:var(--atlas-copper);font-size:11px;padding:5px 7px}
 .atlas-congestion small{color:inherit;white-space:nowrap}
@@ -124,6 +126,8 @@
 .atlas-last-mandate,.atlas-mandate-record>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .atlas-mandate-record{display:grid;gap:5px;padding:8px 0;border-bottom:1px solid var(--atlas-edge);font-size:12px}
 .atlas-mandate{gap:5px;padding:10px 13px;width:260px}
+.atlas-mandate-building{gap:4px;padding:8px 10px;width:232px}
+.atlas-mandate-building h2{font-size:16px}
 .atlas-dispatch{max-height:min(380px,calc(100vh - 201px));overflow:auto;gap:7px;scroll-padding-top:42px}
 .atlas-dispatch>header{position:sticky;top:-13px;z-index:1;background:var(--atlas-paper);padding:10px 0 4px;margin-top:-10px}
 .dispatch-storage{font-variant-numeric:tabular-nums}
@@ -141,6 +145,8 @@
 .dispatch-fares select,.dispatch-service select{min-width:0;max-width:70%;min-height:29px;background:var(--atlas-soft);border:1px solid var(--atlas-edge);border-radius:6px;padding:3px 6px}
 .dispatch-service>.atlas-list-button{justify-content:flex-start;text-align:left;white-space:normal}
 .dispatch-service>.dispatch-stops{display:flex;flex-wrap:wrap;gap:3px;max-height:132px;overflow:auto}
+.dispatch-demolition{display:grid;gap:5px}
+.dispatch-demolition button{justify-content:flex-start;text-align:left;white-space:normal}
 .dispatch-stops button{min-height:28px;padding:3px 6px;border:1px solid var(--atlas-edge)}
 .dispatch-stops button[aria-pressed=true]{background:var(--atlas-soft);color:var(--atlas-accent);font-weight:650}
 .dispatch-stops button:disabled{opacity:.8}

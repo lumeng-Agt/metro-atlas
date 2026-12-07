@@ -1,11 +1,11 @@
-import {nextMandateMonth,updateMandates} from './mandates';
+import {ALL_MANDATES,nextMandateMonth,updateMandates} from './mandates';
 import {create} from 'zustand';
 import {useStore} from '../store';
 import {useOperations,estimatedDailyNet,estimatedDailyAccounts} from '../simulation/client';
 import {blank} from '../engine';
 import {infillStation,newCampaign,newAtlasCampaign,validateNewRail,validateSave,combine,adopt,advance,addTod,book,applyImmediateEdit,completeProject,beginOpening,OPENING_MS,fundOpening,issueBond,buildStandardDepot,type Campaign} from './model';
 import type {HistoryData,Blueprint,Point} from '../types';
-import {TRAIN_PRICE,type TodTier} from '../simulation/types';
+import {trainPrice,type TodTier} from '../simulation/types';
 let atlasHistory:HistoryData|null=null;
 export function configureAtlasCampaign(history:HistoryData){atlasHistory=history;}
 export const isAtlasCampaign=()=>!!atlasHistory;
@@ -28,9 +28,16 @@ export const useCampaign=create<State>((set,get)=>({clockProgress:0,opening:null
  const before=get().game?.network;
  get().mutate(fn);
  if(get().error)return;
- if(!get().planning&&get().game!.network!==before)useStore.setState({past:[],future:[]});
+ const {game,planning}=get(),network=game!.network;
  loading=true;
- useOperations.setState({schedules:get().game!.schedules});
+ if(network!==before){
+  const {activeLine,selection,tool}=useStore.getState();
+  const blueprint=planning?game!.drafts[game!.active]:network;
+  const lostDraft=!!activeLine&&!blueprint.lines.some(l=>l.id===activeLine);
+  const lostSelection=selection?.kind==='station'&&!network.lines.some(l=>l.stations.some(s=>s.id===selection.id));
+  useStore.setState({blueprint,past:[],future:[],...(lostSelection&&{selection:null}),...(lostDraft&&{activeLine:null,tool:tool==='build'?'select':tool})});
+ }
+ useOperations.setState({schedules:game!.schedules});
  loading=false;
  },infill:(id,point)=>{
  let result:ReturnType<typeof infillStation>|undefined;
@@ -40,7 +47,7 @@ export const useCampaign=create<State>((set,get)=>({clockProgress:0,opening:null
  useStore.setState({...(!get().planning&&{past:[],future:[]}),selection:{kind:'station',id:station.id},
   notice:'✓ '+station.name+'已投入运营 · ¥'+cost.toFixed(2)+' 亿'+(transfers?' · 接通 '+transfers+' 条付费区通道':'')});
  },restore:v=>{const c=validateSave(v);clearTimeout(openingTimer);set({opening:null});c.operatingHour=0;const pending=c.projects.some(p=>p.openingAt!==undefined&&p.elapsed<p.months);const planning=atlasHistory?(c.drafts[c.active].lines.some(l=>l.stations.length>0)&&!pending):!pending;display(c,planning,true);if(planning&&atlasHistory)useStore.setState({activeLine:draftLine(c.drafts[c.active])?.id||null,tool:'build'});set({game:c,menu:false,planning,error:''});window.dispatchEvent?.(new Event('sz-city-start'));resumeOpening();},adopt:id=>{if(get().opening)return;get().mutate(c=>{if(atlasHistory)validateNewRail(c.drafts[id]);beginOpening(c,c.drafts[id]);c.guideDismissed=true;});if(get().error)return;const c=get().game!;display(c,false);set({planning:false});resumeOpening();},fastForward:()=>{
- const c=get().game,target=c?nextMandateMonth(c):undefined;if(!c||target===undefined)return;
+ const c=get().game,target=c?nextMandateMonth(c,ALL_MANDATES):undefined;if(!c||target===undefined)return;
  const ops=useOperations.getState(),accounts=estimatedDailyAccounts(),traffic=ops.snapshot?.stationTraffic||{};
  get().mutate(world=>{
   while(world.year*12+world.month<target)advance(world,0,traffic,accounts);
@@ -87,7 +94,7 @@ export const blankDraft=blank;
 window.__SZ_CAMPAIGN={state:useCampaign.getState,start:(h,y,sandbox,asOf)=>useCampaign.getState().start(h,y,sandbox,asOf),fastForward:()=>useCampaign.getState().fastForward(),importDraft,showNetwork,saveSlot,loadSlot};
 declare global {interface Window {__SZ_CAMPAIGN: {state:typeof useCampaign.getState;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;importDraft:typeof importDraft;showNetwork:typeof showNetwork;saveSlot:typeof saveSlot;loadSlot:typeof loadSlot}}}
 
-setTimeout(()=>useOperations.subscribe((s,p)=>{if(loading||s.schedules===p.schedules)return;const g=useCampaign.getState();if(!g.game)return;const purchase=s.schedules.reduce((n,v)=>n+Math.max(0,v.purchased-(p.schedules.find(x=>x.lineId===v.lineId)?.purchased??6)),0)*TRAIN_PRICE;if(purchase){if(!g.game.infinite&&g.game.cash<purchase){loading=true;useOperations.setState({schedules:p.schedules});loading=false;g.set({error:'购车资金不足，请发行城建债券'});}else g.mutate(c=>{book(c,'CAPEX','购置新列车',-purchase);c.schedules=s.schedules;});}else g.mutate(c=>{c.schedules=s.schedules;});}));
+setTimeout(()=>useOperations.subscribe((s,p)=>{if(loading||s.schedules===p.schedules)return;const g=useCampaign.getState();if(!g.game)return;const purchase=s.schedules.reduce((n,v)=>n+Math.max(0,v.purchased-(p.schedules.find(x=>x.lineId===v.lineId)?.purchased??6))*trainPrice(v.cars),0);if(purchase){if(!g.game.infinite&&g.game.cash<purchase){loading=true;useOperations.setState({schedules:p.schedules});loading=false;g.set({error:'购车资金不足，请发行城建债券'});}else g.mutate(c=>{book(c,'CAPEX','购置新列车',-purchase);c.schedules=s.schedules;});}else g.mutate(c=>{c.schedules=s.schedules;});}));
 
 useCampaign.subscribe((s,p)=>{if(!loading&&s.game&&s.game.network!==p.game?.network&&!s.planning){loading=true;useStore.setState({blueprint:s.game.network});loading=false;}});
 

@@ -1,8 +1,14 @@
 import type {PulseObservation} from '../campaign/pulses';
-import type {Blueprint,BuildingBox,Point,EngineeringData} from '../types';
+import type {Blueprint,BuildingBox,Point,EngineeringData,Formation,Line} from '../types';
 export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string}
 export const defaultSchedule=(lineId:string):Schedule=>({lineId,peak:150,normal:300,low:480,cars:6,purchased:6,fare:2,perKm:.24,fareMode:'distance',shortTurn:'',express:false,through:''});
 export const TRAIN_PRICE = .35;
+export const trainPrice=(cars:number)=>cars===4?TRAIN_PRICE*4/6:TRAIN_PRICE;
+export const trainCapacity=(formation:Formation,cars:number)=>cars*(formation==='6B'?240:310);
+export const lineSchedule=(line:Line,schedules:readonly Schedule[]=[]):Schedule=>({
+ ...defaultSchedule(line.id),cars:line.formation==='4A'?4:line.formation==='8A'?8:6,
+ ...schedules.find(schedule=>schedule.lineId===line.id),
+});
 export const TOD_TIERS = {
  community:{label:'站厅便民商业',cost:2,base:.08,rate:.000004,multiplier:1.25},
  hub:{label:'深铁枢纽综合体',cost:8,base:.38,rate:.000012,multiplier:1.65},

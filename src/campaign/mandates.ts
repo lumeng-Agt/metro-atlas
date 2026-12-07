@@ -79,6 +79,20 @@ export const MANDATES = [
     ['sz-line15-build:0'], [['听海路','铁路公园','宝安公园','铲湾']]),
 ];
 
+export const PHASE5_MANDATES = [
+  mandate('phase5-west', '2027-03', '2030-06', '五期 · 西部第二快线', '从机场北经宝安城区进入深南科技走廊，为西部通勤增加第二条快线。', 265, [34],
+    ['sz-line20-phase2-build:0'], [['机场北','西乡公园','深大','白石洲']], '8A'),
+  mandate('phase5-axis', '2027-09', '2031-06', '五期 · 梅林关中轴快线', '从上沙越过梅林关，经民乐、松元厦串联福田和龙华北部。', 390, [44],
+    ['sz-line22-phase1-build:0'], [['上沙','香梅北','民乐','松元厦','黎光']], '8A'),
+  mandate('phase5-weave', '2028-03', '2031-12', '五期 · 老城与龙华织密', '补齐罗湖老城至上李朗的走廊，并织密龙华至坂田的东西向接驳。', 440, [32,34],
+    ['sz-line17-phase1-build:0','sz-line25-phase1-build:0'], [['老街','笋岗','百鸽笼','上李朗'],['石龙','龙华','贝尔路','吉华医院']]),
+  mandate('phase5-tech', '2029-01', '2032-12', '五期 · 西丽枢纽与科创走廊', '两条新线在西丽高铁站交会，打通科技园、北站西广场和兴东的接驳。', 420, [38,22],
+    ['sz-line27-phase1-build:0','sz-line29-phase1-build:0'], [['松坪村','西丽高铁站','北站西广场','岗头西'],['红树湾南','白石洲','西丽高铁站','兴东']]),
+  mandate('phase5-dapeng', '2030-01', '2034-12', '五期收官 · 坪山成网与大鹏破冰', '补齐坪山中心的轨道骨架，并从溪涌接续至土洋和葵涌，打通大鹏的首条轨道走廊。', 285, [25,16],
+    ['sz-line19-phase1-build:0','sz-line32-phase1-build:0'], [['南塘围','坪山中心','聚龙'],['溪涌','土洋','葵涌','葵涌东']], '6B'),
+];
+export const ALL_MANDATES = [...MANDATES, ...PHASE5_MANDATES];
+
 export const monthNumber = (date: string) => Number(date.slice(0,4))*12+(Number(date.slice(5,7))||1)-1;
 export function referenceRecords(history: HistoryData, mandate: HistoricalMandate) {
   return mandate.referenceIds.map(id=>history.records.find(r=>r.id===id)).filter((r):r is HistoryRecord=>!!r);
@@ -118,7 +132,7 @@ export interface MandateWorld {
 }
 
 export function currentMandate(world: MandateWorld) {
-  const active=MANDATES.filter(m=>world.mandates?.granted[m.id]!==undefined&&world.mandates.completed[m.id]===undefined);
+  const active=ALL_MANDATES.filter(m=>world.mandates?.granted[m.id]!==undefined&&world.mandates.completed[m.id]===undefined);
   return active.find(m=>m.id===world.mandates?.focus)||active[0];
 }
 
@@ -179,9 +193,9 @@ export function updateMandates(world: MandateWorld, history: HistoryData, book: 
   if(!progress)return;
   const now=world.year*12+world.month;
   if(traffic) progress.traffic=traffic;
-  for(const [i,m] of MANDATES.entries()){
+  for(const [i,m] of ALL_MANDATES.entries()){
     if(progress.completed[m.id]!==undefined)continue;
-    if(progress.granted[m.id]===undefined && (monthNumber(m.date)<=now || i>0&&progress.completed[MANDATES[i-1].id]!==undefined)){
+    if(progress.granted[m.id]===undefined && (monthNumber(m.date)<=now || i>0&&i<MANDATES.length&&progress.completed[MANDATES[i-1].id]!==undefined)){
       progress.granted[m.id]=now;
       book(m.title+' · 城建专项拨款',m.grant);
     }
@@ -194,7 +208,7 @@ export function updateMandates(world: MandateWorld, history: HistoryData, book: 
     }
   }
   if(!traffic)return;
-  for(const m of MANDATES){
+  for(const m of ALL_MANDATES){
     if(progress.completed[m.id]===undefined)continue;
     const awarded=progress.awarded?.[m.id]||1;
     if(awarded===3)continue;
@@ -206,9 +220,9 @@ export function updateMandates(world: MandateWorld, history: HistoryData, book: 
 
 }
 
-export function nextMandateMonth(world: MandateWorld) {
+export function nextMandateMonth(world: MandateWorld, orders=MANDATES) {
   const now=world.year*12+world.month;
-  const dates=[...MANDATES.map(m=>m.date),'2004-12','2011-06','2011-08','2016-06','2016-10','2022-10','2026-10'];
+  const dates=[...orders.map(m=>m.date),'2004-12','2011-06','2011-08','2016-06','2016-10','2022-10','2026-10'];
   return dates.map(monthNumber).sort((a,b)=>a-b).find(month=>month>now);
 }
 

@@ -84,7 +84,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   };
   function blueprintLayers(){
    if(!m.getSource('blueprint'))return;const s=useStore.getState(),bp=preview||s.blueprint,features:Feature[]=[],footprints:Feature[]=[],controls:Feature[]=[];
-   for(const l of bp.lines){for(const sg of l.segments){const v=evaluateSegment(l,sg);features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method}));
+   for(const l of bp.lines){for(const sg of l.segments){const v=evaluateSegment(l,sg);features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method,draftTunnel:s.tool==='build'&&l.id===s.activeLine&&(v.method==='tunnel'||v.method==='cut')}));
     if(s.xray&&s.selection?.id===sg.id){controls.push(geo('Point',sg.control,{kind:'control',id:sg.id,color:l.color}));features.push(geo('LineString',[l.stations.find(st=>st.id===sg.from)!.position,sg.control,l.stations.find(st=>st.id===sg.to)!.position],{kind:'guide',color:'#91abb5'}));if(v.demolition)for(const b of v.hits)footprints.push(geo('Polygon',[[[b[1],b[2]],[b[3],b[2]],[b[3],b[4]],[b[1],b[4]],[b[1],b[2]]]],{kind:'demolition',color:'#ff765f'}));}}
     for(const st of l.stations){features.push(geo('Point',st.position,{kind:'station',id:st.id,color:l.color}));footprints.push(geo('Polygon',[stationPolygon(st)],{kind:'hall',id:st.id,color:l.color}));
      if(s.xray){st.exits.forEach((p,i)=>{features.push(geo('LineString',[st.position,p],{kind:'entrance',color:'#a2cbdc'}));features.push(geo('Point',p,{kind:'exit',color:'#a2cbdc'}));});
@@ -185,7 +185,8 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
     m.addLayer({id:'hall-outline',type:'line',source:'halls',filter:['!=','kind','coverage'],paint:{'line-color':['get','color'],'line-width':['match',['get','kind'],'demolition',2,1.5]}});
     m.addLayer({id:'existing-rail',type:'line',source:'existing-network',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':['get','color'],'line-width':4,'line-opacity':.75}});m.addLayer({id:'existing-station',type:'circle',source:'existing-network',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':4,'circle-color':'#142d35','circle-stroke-width':2,'circle-stroke-color':['get','color']}});
     m.addLayer({id:'rail-shadow',type:'line',source:'blueprint',filter:['==','kind','rail'],paint:{'line-color':['get','color'],'line-width':16,'line-opacity':.1,'line-blur':6}});
-    m.addLayer({id:'rail',type:'line',source:'blueprint',filter:['==','kind','rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':['case',['==',['get','method'],'tunnel'],.60,.95]}});
+    m.addLayer({id:'rail',type:'line',source:'blueprint',filter:['==','kind','rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':['case',['==',['get','draftTunnel'],true],.15,['==',['get','method'],'tunnel'],.60,.95]}});
+    m.addLayer({id:'draft-tunnel',type:'line',source:'blueprint',filter:['==','draftTunnel',true],paint:{'line-color':['get','color'],'line-width':4,'line-dasharray':[2.2,1.4]}});
     m.addLayer({id:'guide',type:'line',source:'blueprint',filter:['==','kind','guide'],paint:{'line-color':['get','color'],'line-dasharray':[2,2],'line-width':1.5}});
     m.addLayer({id:'passage',type:'line',source:'blueprint',filter:['in','kind','entrance','transfer','depot-link'],paint:{'line-color':['get','color'],'line-width':['match',['get','kind'],'transfer',5,2.5],'line-dasharray':[2,1]}});
     m.addLayer({id:'detail',type:'line',source:'blueprint',filter:['==','kind','detail'],minzoom:13.5,paint:{'line-color':['get','color'],'line-width':1.6}});
@@ -206,7 +207,17 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   const select=(kind:'station'|'segment'|'depot',id:string,point?:Point)=>{const s=useStore.getState();s.set({selection:kind==='segment'?{kind,id,point}:{kind,id},xray:true,tool:'select',notice:kind==='station'?'站厅精修 · 拖动金色旋转点 · 从站厅拉出通道':kind==='segment'?'区间精修 · 拖动青色控制点调整曲线':'车辆段 · 连接正线以启用驻车位'});if(kind==='station'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===id);if(st)m.easeTo({center:st.position,zoom:15.35,pitch:40,duration:700,padding:{top:0,bottom:0,left:0,right:300}});}};
   m.on('click',e=>{const s=useStore.getState(),p:Point=[e.lngLat.lng,e.lngLat.lat];if(!m.getSource('blueprint'))return;if(skipClick||leftDragged){skipClick=false;leftDragged=false;return;}
    if(s.tool==='select'&&!s.xray&&useOperations.getState().enabled){const snap=useOperations.getState().snapshot,tr=snap?.trains;if(tr)for(let i=0;i<tr.length;i+=8){const q=m.project([tr[i+1],tr[i+2]]);if(Math.hypot(q.x-e.point.x,q.y-e.point.y)<20)return;}if(useOperations.getState().followMode||['iso','iso30'].includes(useOperations.getState().layer))return;}
-   if(s.tool==='build'){s.addStation(p);setMagnet(null);setData(m,'magnetic',[]);return;}
+   if(s.tool==='build'){
+    const draft=s.blueprint.lines.find(line=>line.id===s.activeLine);
+    const nearStation=draft?.stations.some(st=>{const q=m.project(st.position);return Math.hypot(q.x-e.point.x,q.y-e.point.y)<14;});
+    if(draft&&!nearStation){
+     const section=m.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:['rail']})
+      .find(feature=>draft.segments.some(segment=>segment.id===feature.properties?.id));
+     const message=section&&s.toggleDraftSegment(section.properties!.id);
+     if(message){window.dispatchEvent(new CustomEvent('sz-build-notice',{detail:message}));return;}
+    }
+    s.addStation(p);setMagnet(null);setData(m,'magnetic',[]);return;
+   }
    if(s.tool==='depot'){s.set({depotDraft:[...s.depotDraft,p],notice:`车辆段已圈 ${s.depotDraft.length+1} 点 · Enter 闭合 · 右键撤回顶点`});return;}
    const station=hit(e,['stations','hall-fill','existing-station']);
    if(isAtlasCampaign()&&s.tool==='select'&&!s.xray){

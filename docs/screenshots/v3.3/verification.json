@@ -1,0 +1,115 @@
+{
+  "version": "3.3.0",
+  "checks": [
+    "2026-08 台风仅限制高架与地面，地下区间照常",
+    "2026 运营 净地图可见 ≥85%（86.7%）",
+    "2026 全网运营地图平移 ≥90 FPS（181.0）",
+    "切换偏好后旧段保持盾构，新段落为高架且新站台为 100 m",
+    "单段点击切换提供节省造价",
+    "套用全线才批量改写陆上区间",
+    "地下草稿为虚线，高架为实线",
+    "混合敷设草稿 净地图可见 ≥85%（87.2%）",
+    "全网运营与混合线施工悬停 ≥90 FPS（234.1）",
+    "混合敷设施工悬停 净地图可见 ≥85%（85.6%）",
+    "4 节上线，单列 1,240 人",
+    "4 节运营调车卡 净地图可见 ≥85%（85.5%）",
+    "实机 4→6→8 扩编扣两次 CAPEX，线路使用 8A",
+    "整线拆除第一次点击仅显示报价及确认",
+    "撤除末端和拆线各返还一次残值，现金守恒",
+    "顶栏逐个快进到五期拨款，大鹏目标含溪涌、土洋与葵涌东",
+    "阶段对比白皮书覆盖 27 项使命",
+    "解环保留 24 站并开放端点延伸",
+    "免安装 ZIP CRC 校验并完整解压",
+    "解压后运行 ShenzhenSubwayBuilder.exe，离线修轨通车",
+    "解压后运行 开始游戏.cmd，离线修轨通车",
+    "零外网请求、零运行报错"
+  ],
+  "shots": [
+    "01-mixed-alignment.png",
+    "02-build-preview.png",
+    "03-formation-4.png",
+    "04-formation-8.png",
+    "05-demolition-confirmation.png",
+    "06-dapeng-mandate.png",
+    "07-whitepaper.png",
+    "08-ring-reopened.png",
+    "09-portable-exe.png",
+    "10-portable-cmd.png"
+  ],
+  "mapCoverage": [
+    {
+      "scene": "2026 运营",
+      "share": 0.8668025799186863
+    },
+    {
+      "scene": "混合敷设草稿",
+      "share": 0.8717941296635842
+    },
+    {
+      "scene": "混合敷设施工悬停",
+      "share": 0.8559829884195814
+    },
+    {
+      "scene": "4 节运营调车卡",
+      "share": 0.854627536073023
+    }
+  ],
+  "performance": [
+    {
+      "scene": "2026 全网运营地图平移",
+      "frames": 617,
+      "fps": 180.95294048528285,
+      "p95CpuMs": 15
+    },
+    {
+      "scene": "全网运营与混合线施工悬停",
+      "frames": 593,
+      "fps": 234.06610786019323,
+      "p95CpuMs": 3.5
+    }
+  ],
+  "externalRequests": [],
+  "errors": [],
+  "portable": [
+    {
+      "entry": "ShenzhenSubwayBuilder.exe",
+      "startMs": 2030
+    },
+    {
+      "entry": "开始游戏.cmd",
+      "startMs": 1289
+    }
+  ],
+  "completed": true,
+  "display": {
+    "refreshHz": 240,
+    "scale": 1,
+    "version": "3.3.0"
+  },
+  "viewport": [
+    1600,
+    980
+  ],
+  "demolition": {
+    "delta": -1.1368683772161603e-13,
+    "refunds": [
+      {
+        "month": 24319,
+        "account": "CAPEX",
+        "label": "混合敷设试验线 · 撤除末端 下梅林公园 · 残值回收",
+        "amount": 6.198887012281541
+      },
+      {
+        "month": 24319,
+        "account": "CAPEX",
+        "label": "混合敷设试验线 · 整线拆除 · 残值回收",
+        "amount": 3.7235803272484813
+      }
+    ]
+  },
+  "archive": {
+    "entries": 706,
+    "bytes": 166601462,
+    "sha256": "633465ec71fe806b952e3b934c9acd030fed42623acc47eef630c4460f80244b"
+  }
+}
