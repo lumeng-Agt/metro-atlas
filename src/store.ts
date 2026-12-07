@@ -6,7 +6,7 @@ import type {Blueprint,Formation,Point,Selection,Tool,Method,Trackwork,Line} fro
 import {blank,uid,makeStation,nearbyStationName,midpoint,validateBlueprint,defaultExits,stationPolygon,distance,depotSite,depotConnection,snapRoad,isLoop} from './engine';
 interface State {
  buildMethod:Method;preferNewLine:boolean;cityColors:boolean;blueprint:Blueprint;past:Blueprint[];future:Blueprint[];tool:Tool;activeLine:string|null;selection:Selection;xray:boolean;theme:'dark'|'light';ghost:boolean;year:number;formation:Formation;color:string;notice:string;depotDraft:Point[];depotLine:string|null;passageStart:string|null;
- edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:(name?:string)=>void;extendLine:(line:Line,stationId:string)=>void;addStation:(p:Point)=>void;withdraw:()=>void;cancelBuild:()=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
+ edit:(fn:(b:Blueprint)=>void)=>void;undo:()=>void;redo:()=>void;set:(p:Partial<State>)=>void;newLine:(name?:string)=>void;extendLine:(line:Line,stationId:string)=>void;addStation:(p:Point)=>void;withdraw:()=>void;cancelBuild:()=>void;finish:()=>void;load:(v:unknown)=>void;stationEdit:(id:string,patch:{name?:string;angle?:number;trackwork?:Trackwork})=>void;segmentEdit:(id:string,patch:{method?:Method;control?:Point})=>void;infillStation:()=>void;passage:(from:string,p:Point,to?:string)=>void;finishDepot:()=>void;connectDepot:(depotId:string,stationId:string)=>void;
 }
 function restore(){try{return validateBlueprint(JSON.parse(localStorage.getItem('sz-blueprint-v1')||'null'));}catch{return blank();}}
 export const useStore=create<State>((set,get)=>({
@@ -44,6 +44,8 @@ export const useStore=create<State>((set,get)=>({
  load:v=>{const b=validateBlueprint(v);get().edit(current=>Object.assign(current,b));set({selection:null,activeLine:null,tool:'select',notice:'蓝图已读取，撤销可恢复读取前的方案'});},
  stationEdit:(id,patch)=>get().edit(b=>{for(const l of b.lines){const s=l.stations.find(s=>s.id===id);if(s){Object.assign(s,patch);if(patch.angle!==undefined){s.exits=defaultExits(s.position,s.angle);for(const p of b.passages)if(p.from===s.id)p.points[0]=stationPolygon(s)[1];}}}}),
  segmentEdit:(id,patch)=>get().edit(b=>{for(const l of b.lines){const s=l.segments.find(s=>s.id===id);if(s)Object.assign(s,patch);}}),
+ infillStation:()=>{const selection=get().selection;if(selection?.kind==='segment')
+  window.__SZ_CAMPAIGN?.state().infill(selection.id,selection.point);},
  passage:(from,p,to)=>{const s=get(),all=s.blueprint.lines.flatMap(l=>l.stations),a=all.find(s=>s.id===from),b=all.find(s=>s.id===to);if(!a)return;if(to===from){set({notice:'请选择另一条线路上的邻近站厅'});return;}if(to&&!b)return;
  if(b&&s.blueprint.lines.some(l=>l.stations.some(v=>v.id===from)&&l.stations.some(v=>v.id===to))){set({notice:'付费换乘通道应连接另一条线路的站厅'});return;}
  const poly=stationPolygon(a),edge=poly[1],end=b?.position||p;const points=[edge,midpoint(edge,end),end];

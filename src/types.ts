@@ -14,5 +14,5 @@ export interface Evidence {source?:string;note?:string;boundary?:string;confirme
 export interface HistoryData {cutoff:string;records:HistoryRecord[];events:{id:string;date:string;title:string;opening:string;source:string;status:string;sourceTitle:string;outcome:string}[];clips:{name:string;path:string}[];voiceNotice:string;openGaps:string[];transfers:{transferAccessions:{station:string;officialPairOpenings:Evidence[]}[];crossReferenceIdTransferSupplement: {station:string;pairEvidence:Evidence[]}[]};baseline:{officialRouteCount:number;officialStationCount:number;stationCountBasis:string;projectsAtCutoff:{name:string;status:string;source:string;note:string}[]}}
 export type BuildingBox=[string,number,number,number,number,number];
 export interface EngineeringData {buildings:BuildingBox[];land:Point[][][];hills:{name:string;x:number;y:number;rx:number;ry:number}[];roads:{name:string;points:Point[]}[]}
-export type Selection={kind:'station'|'segment'|'depot';id:string}|{kind:'history';id:string;stationId?:string}|null;
+export type Selection={kind:'station'|'depot';id:string}|{kind:'segment';id:string;point?:Point}|{kind:'history';id:string;stationId?:string}|null;
 export type Tool='select'|'build'|'entrance'|'transfer'|'depot'|'depot-connect';

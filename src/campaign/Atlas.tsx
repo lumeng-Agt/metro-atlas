@@ -4,17 +4,19 @@ import {ArrowRight,TriangleAlert,BookOpen,Compass,FastForward,Landmark,Layers3,M
 import {QuickSearch,RenderControls,NetworkOverview} from '../CityControls';
 import PitchControl from '../PitchControl';
 import {editing} from '../camera';
-import {bayTunnel,curve,distance,isLoop,qianhaiTunnel} from '../engine';
+import {bayTunnel,curve,distance,evaluateSegment,isLoop,METHODS,qianhaiTunnel} from '../engine';
 import {useStore} from '../store';
-import {estimatedDailyAccounts,follow,send,useOperations} from '../simulation/client';
+import {estimatedDailyAccounts,follow,send,useOperations,MACRO_RIDER_SCALE} from '../simulation/client';
 import type {HistoryData,HistoryRecord,HistoryStation,Method,Formation,Point} from '../types';
 import {lineKey,uniqueStations,type SpatialContext} from '../historyJourney/model';
 import {createStationStories} from '../historyJourney/stationStory';
 import {connectionProgress,currentMandate,MANDATES,MANDATE_GRADES,rateMandate,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
 import {useReference} from './reference';
-import {ERAS,bondRoom,creditLimit,debtInterestRate,monthlyAccounts,quote,recordLine,snapshot,type Campaign} from './model';
+import {ERAS,bondRoom,creditLimit,debtInterestRate,INFILL_MIN_LENGTH,monthlyAccounts,quote,recordLine,snapshot,type Campaign} from './model';
 import {loadSlot,resumeConstruction,saveSlot,showNetwork,useCampaign} from './state';
-import {AtlasDispatch,TodInvestment} from './AtlasDispatch';
+import {AtlasDispatch,FareSettings,TodInvestment} from './AtlasDispatch';
+import {cityPulse} from './pulses';
+import {defaultSchedule,type Schedule} from '../simulation/types';
 import {journeyEstimate,lineStats} from './atlasStats';
 
 type Drawer='archive'|'growth'|'report'|'save'|'network'|'advanced'|'finance'|null;
@@ -54,10 +56,15 @@ function StoryBubble({lookup}:{lookup:ReturnType<typeof createStationStories>}){
 function Clock(){
  const {year,month,infinite,next}=useCampaign(useShallow(g=>({year:g.game?.year,month:g.game?.month,infinite:g.game?.infinite,next:g.game?nextMandateMonth(g.game):undefined})));
  const speed=useOperations(o=>o.speed);
+ const pulse=year!==undefined&&cityPulse(year*12+(month??0));
  return <div className="atlas-toolbar atlas-clock" data-atlas-chrome>
    <time data-testid="world-date">{year}.{String((month||0)+1).padStart(2,'0')}{year===2026&&month===9?'.01':''}</time>
    {[0,1,2,4].map(v=><button key={v} aria-pressed={speed===v} onClick={()=>useOperations.getState().set({speed:v})}>{v?v+'×':'暂停'}</button>)}
    {!infinite&&<button className="atlas-next" data-testid="fast-forward" disabled={next===undefined} onClick={()=>useCampaign.getState().fastForward()}><FastForward size={15}/>下一使命</button>}
+   {pulse&&<details className="atlas-pulse" key={pulse.label} data-testid="city-pulse">
+    <summary title={pulse.description}>{pulse.label}</summary>
+    <div className="atlas-card" data-atlas-chrome>{pulse.description}。重点站候车全月低于 900 人，可获 ¥{pulse.reward} 亿嘉奖。</div>
+   </details>}
  </div>;
 }
 const lenses=[
@@ -92,7 +99,7 @@ function LiveMetrics({open,onCongestion}:{open:()=>void;onCongestion:(id:string,
  const game=useCampaign(g=>g.game)!;
  const metrics=useOperations(useShallow(o=>{
   const s=o.snapshot;
-  return {riders:s?.dailyRail||0,share:s?.dailyGenerated?(s.dailyRail||0)*100/s.dailyGenerated:0,
+  return {riders:(s?.dailyRail||0)*MACRO_RIDER_SCALE,share:s?.dailyGenerated?(s.dailyRail||0)*100/s.dailyGenerated:0,
    net:monthlyAccounts(game,s?.stationTraffic||{},estimatedDailyAccounts()).net,queues:s?.stationQueues};
  }));
  let bottleneck:{id:string;name:string;position:Point;people:number}|undefined;
@@ -102,12 +109,18 @@ function LiveMetrics({open,onCongestion}:{open:()=>void;onCongestion:(id:string,
  }
  return <div className="atlas-toolbar atlas-live" data-atlas-chrome>
    <button onClick={open}><Wallet size={15}/><span>{game.infinite?'无限资金':yuan(game.cash)}<small>月净收支 {signed(metrics.net)}</small></span></button>
-   <div><TrainFront size={15}/><span>{(metrics.riders/10000).toFixed(2)} 万人<small>今日客流 · 轨道分担 {metrics.share.toFixed(1)}%</small></span></div>
+   <div><TrainFront size={15}/><span>{(metrics.riders/10000).toFixed(2)} 万人次<small>今日轨道客流 · 轨道分担 {metrics.share.toFixed(1)}%</small></span></div>
    {bottleneck&&<button className="atlas-congestion" data-testid="peak-alert"
     onClick={()=>onCongestion(bottleneck!.id,bottleneck!.position)}><TriangleAlert size={15}/><span>高峰拥堵告警<small>{bottleneck.name} · {bottleneck.people.toLocaleString()} 人</small></span></button>}
  </div>;
 }
 function Finance({game}:{game:Campaign}){
+ const [policy,setPolicy]=useState(()=>{
+  const line=game.network.lines[0];
+  const {fareMode,fare,perKm}=game.schedules.find(s=>s.lineId===line?.id)||defaultSchedule('');
+  return {fareMode,fare,perKm};
+ });
+ const [applied,setApplied]=useState(false);
  const values=useOperations(useShallow(o=>monthlyAccounts(game,o.snapshot?.stationTraffic||{},estimatedDailyAccounts())));
  const limit=creditLimit(game),room=bondRoom(game),bond=Math.min(100,Math.floor(room*100)/100);
  const rows=[['票款',values.fare],['牵引电费',values.energy],['车站车辆运维',values.maintenance],
@@ -119,6 +132,19 @@ function Finance({game}:{game:Campaign}){
    <button disabled={bond<=0} onClick={()=>useCampaign.getState().bond(bond)}>发行城建债 · {yuan(bond)}</button>
    {room<100&&<small>采用顺路高架降低造价，或开发 TOD 扩大授信。</small>}
   </>}
+  <h3>全网统一票价</h3>
+  <FareSettings value={policy} apply={patch=>{setPolicy({...policy,...patch});setApplied(false);}}/>
+  <button disabled={!game.network.lines.length} onClick={()=>{
+   useCampaign.getState().dispatch(c=>{
+    const schedules=new Map(c.schedules.map(s=>[s.lineId,s]));
+    for(const line of c.network.lines)schedules.set(line.id,{
+     ...defaultSchedule(line.id),cars:line.formation==='8A'?8:6,...schedules.get(line.id),...policy
+    });
+    c.schedules=[...schedules.values()];
+   });
+   setApplied(!useCampaign.getState().error);
+  }}>应用到全部运营线路</button>
+  {applied&&<small role="status">已统一全网票价。各线仍可独立设价。</small>}
   <h3>预计月度经营收支</h3>
   {rows.map(([label,amount])=><p className="atlas-ledger" key={label}><span>{label}</span><b>{signed(amount)}</b></p>)}
   <h3>近期流水</h3>
@@ -205,6 +231,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  const progress=useMemo(()=>c&&m?connectionProgress(c.network,targets,c.mandates?.traffic):null,[c?.network,c?.mandates?.traffic,m,targets]);
  const selectedLine=c?.network.lines.find(l=>l.stations.some(st=>st.id===s.selection?.id)||l.segments.some(seg=>seg.id===s.selection?.id));
  const selectedStation=selectedLine?.stations.find(st=>st.id===s.selection?.id);
+ const selectedSegment=s.selection?.kind==='segment'?selectedLine?.segments.find(seg=>seg.id===s.selection?.id):undefined;
  const depot=c?.network.depots.find(d=>d.id===s.selection?.id);
  useEffect(()=>{useReference.setState({records:g.menu||!reference?[]:chosen?[chosen]:refs,hover:null,pinned:null});},[g.menu,reference,refs,chosen]);
  useEffect(()=>{if(!g.opening&&pending.current){setPaper(pending.current);pending.current=null;clearTimeout(timeout.current);timeout.current=setTimeout(()=>setPaper(null),6000);}},[g.opening]);
@@ -315,7 +342,22 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
     {lastCompleted&&<div className="atlas-last-mandate"><small>{lastCompleted.title}</small><GradeBadge grade={rating(lastCompleted).grade}/></div>}
     </>:<button className="atlas-list-button" onClick={()=>navigate('report')}>查看使命履历</button>}</>}
    </aside>}
-   {selectedLine&&!drawer&&<AtlasDispatch key={selectedStation?.id||selectedLine.id} line={selectedLine} station={selectedStation} onClose={()=>useStore.getState().set({selection:null})}/>}
+   {selectedLine&&selectedSegment&&!drawer&&(()=>{
+     const section=evaluateSegment(selectedLine,selectedSegment);
+     const from=selectedLine.stations.find(st=>st.id===selectedSegment.from),to=selectedLine.stations.find(st=>st.id===selectedSegment.to);
+     return <aside className="atlas-card atlas-dispatch" data-testid="segment-card" data-atlas-chrome>
+      <header><span style={{color:selectedLine.color}}>{selectedLine.name} · 运营区间</span>
+       <button aria-label="关闭区间检视" onClick={()=>useStore.getState().set({selection:null})}><X size={16}/></button>
+      </header>
+      <h2>{from?.name} ↔ {to?.name}</h2>
+      <small>{(section.length/1000).toFixed(2)} km · {METHODS[section.method].label} · 设计 {section.speed} km/h</small>
+      {section.length>=INFILL_MIN_LENGTH&&<button className="atlas-primary" disabled={!!useCampaign.getState().opening}
+       onClick={()=>useStore.getState().infillStation()}>在此区间增设新站</button>}
+      {s.xray?<small>拖动青色区间控制点可调整曲线。</small>:
+       <button onClick={()=>useStore.getState().set({xray:true})}>地下 X-Ray 精修</button>}
+     </aside>;
+    })()}
+    {selectedLine&&!selectedSegment&&!drawer&&<AtlasDispatch key={selectedStation?.id||selectedLine.id} line={selectedLine} station={selectedStation} onClose={()=>useStore.getState().set({selection:null})}/>}
    {depot&&!drawer&&<aside className="atlas-card atlas-dispatch" data-atlas-chrome><header><b>{depot.name}</b><button onClick={()=>useStore.getState().set({selection:null})}>关闭</button></header><button onClick={()=>useStore.getState().set({tool:'depot-connect'})}>连接正线</button>
     {depot.connection?<TodInvestment id={depot.id} tiers={['depot']}/>:<small>接入运营正线后可开发车辆段上盖。</small>}
    </aside>}
@@ -335,7 +377,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    <PitchControl/>
    <div className="atlas-attribution">© OpenStreetMap contributors</div>
  </>}
- {(notice||g.error)&&<div className="atlas-card atlas-toast" role="status">{notice||g.error}</div>}
+ {(notice||g.error)&&<div className="atlas-card atlas-toast" role="status">{g.error||notice}</div>}
  {drawer&&<aside className="atlas-card atlas-drawer" role="dialog" aria-label={drawers[drawer]}><header><h2>{drawers[drawer]}</h2><button aria-label="关闭抽屉" onClick={()=>navigate(null)}><X size={20}/></button></header>
  <div className="atlas-drawer-content">
  {drawer==='archive'&&<>

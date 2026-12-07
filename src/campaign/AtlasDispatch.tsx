@@ -1,13 +1,13 @@
 import {useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
 import {distance,transferStatus,TRACKS,depotCapacity} from '../engine';
-import {lineStorageSlots} from '../simulation/kernel';
-import {TOD_TIERS,TRAIN_PRICE,defaultSchedule,type TodTier} from '../simulation/types';
+import {lineStorageSlots,throughJunction,scheduledExpressStop} from '../simulation/kernel';
+import {TOD_TIERS,TRAIN_PRICE,defaultSchedule,type Schedule,type TodTier} from '../simulation/types';
 import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {todMonthlyIncome} from './model';
+import {todMonthlyIncome,setThrough,setShortTurn,setExpress} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
@@ -26,6 +26,66 @@ export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  </section>;
 }
 
+type FarePolicy=Pick<Schedule,'fareMode'|'fare'|'perKm'>;
+
+export function FareSettings({value,apply}:{value:FarePolicy;apply:(patch:Partial<FarePolicy>)=>void}){
+ return <div className="dispatch-fares">
+  <label>票制<select aria-label="票制" value={value.fareMode} onChange={e=>apply({fareMode:e.target.value as FarePolicy['fareMode']})}>
+   <option value="distance">里程分段计价</option><option value="flat">一票制</option>
+  </select></label>
+  <label>{value.fareMode==='flat'?'单次票价':'起步价'}
+   <select aria-label={value.fareMode==='flat'?'单次票价':'起步价'} value={value.fare} onChange={e=>apply({fare:+e.target.value})}>
+    {(![2,3,4].includes(value.fare)?[value.fare,2,3,4]:[2,3,4]).map(price=><option key={price} value={price}>¥{price}</option>)}
+   </select>
+  </label>
+  <label>里程单价<select aria-label="里程单价" disabled={value.fareMode==='flat'} value={value.perKm} onChange={e=>apply({perKm:+e.target.value})}>
+   {(![.16,.24,.32].includes(value.perKm)?[value.perKm,.16,.24,.32]:[.16,.24,.32]).map(price=><option key={price} value={price}>¥{price.toFixed(2)} / km</option>)}
+  </select></label>
+ </div>;
+}
+
+function ShortTurnControls({line,cfg}:{line:Line;cfg:Schedule}){
+ const [start,setStart]=useState(cfg.shortTurnStart||line.stations[0].id);
+ const [end,setEnd]=useState(cfg.shortTurn||line.stations[Math.floor(line.stations.length/2)].id);
+ const first=line.stations[0].id,last=line.stations.at(-1)!.id;
+ const startIndex=line.stations.findIndex(s=>s.id===start);
+ const ends=line.stations.slice(startIndex+1).filter(s=>start!==first||s.id!==last);
+ const selectedEnd=ends.some(s=>s.id===end)?end:ends[0]?.id||'';
+ const apply=(a:string,b:string)=>useCampaign.getState().dispatch(c=>setShortTurn(c,line.id,a,b));
+ return <div className="dispatch-service">
+  <label>折返起点<select aria-label="折返起点" value={start} onChange={e=>setStart(e.target.value)}>
+   {line.stations.slice(0,-1).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+  </select></label>
+  <label>折返终点<select aria-label="折返终点" value={selectedEnd} onChange={e=>setEnd(e.target.value)}>
+   {ends.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+  </select></label>
+  <button className="atlas-list-button" disabled={!selectedEnd} onClick={()=>apply(start,selectedEnd)}>应用小交路 · 所需渡线 ¥0.60 亿/站</button>
+  {cfg.shortTurn&&<button className="atlas-list-button" onClick={()=>apply('','')}>取消小交路</button>}
+ </div>;
+}
+
+function ExpressControls({line,cfg,station,patch}:{line:Line;cfg:Schedule;station?:Station;patch:(value:Partial<Schedule>)=>void}){
+ const stations=line.stations;
+ const stopIds=stations.filter((s,i)=>i===0||i===stations.length-1||scheduledExpressStop(cfg,s,i)).map(s=>s.id);
+ return <>
+  <button className="atlas-list-button" aria-pressed={cfg.express} onClick={()=>
+   useCampaign.getState().dispatch(c=>setExpress(c,line.id,!cfg.express,station?.id))}>
+   {cfg.express?'停用大站快车':line.stations.some(s=>s.trackwork==='passing')?'启用大站快车':'启用大站快车 · 越行站台 ¥1.20 亿'}
+  </button>
+  {cfg.express&&<div className="dispatch-stops" role="group" aria-label="快车停靠站">
+   {stations.map((s,i)=>{
+    const terminal=i===0||i===stations.length-1,selected=stopIds.includes(s.id);
+    return <button key={s.id} disabled={terminal} aria-pressed={selected} onClick={()=>{
+     const next=new Set(stopIds);
+     if(selected)next.delete(s.id);else next.add(s.id);
+     patch({expressStops:stations.filter(st=>next.has(st.id)).map(st=>st.id)});
+    }}>{s.name}</button>;
+   })}
+  </div>}
+  {cfg.express&&!!cfg.expressStops?.length&&<button className="atlas-list-button" onClick={()=>patch({expressStops:undefined})}>恢复默认停站</button>}
+ </>;
+}
+
 export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station;onClose:()=>void}){
   const game=useCampaign(g=>g.game)!;
   const snapshot=useOperations(o=>o.snapshot);
@@ -34,16 +94,16 @@ export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station
   const stats=snapshot?.lines.find(l=>l.id===line.id);
   const [interval,setInterval]=useState<number|null>(null);
   const shown=interval??cfg.peak;
-  const central=station&&line.stations.indexOf(station)>0&&line.stations.indexOf(station)<line.stations.length-1
-    ?station:line.stations[Math.floor(line.stations.length/2)];
-  const canShort=line.stations.length>=3;
-  const canExpress=line.stations.length>=5;
-  const patch=(value:Parameters<typeof updateSchedule>[1])=>updateSchedule(line.id,{cars:cfg.cars,...value});
-  const upgrade=(id:string,trackwork:Trackwork)=>{
-    if(useCampaign.getState().planning){const selection=useStore.getState().selection;showNetwork();useStore.getState().set({selection});}
-    useStore.getState().stationEdit(id,{trackwork});
-    return !useCampaign.getState().error;
-  };
+  const xray=useStore(s=>s.xray);
+  const patch=(value:Partial<Schedule>)=>updateSchedule(line.id,{cars:cfg.cars,...value});
+  const inbound=game.schedules.find(s=>s.through===line.id)?.lineId;
+  const owner=inbound||line.id,activePeer=inbound||cfg.through;
+  const possible=game.network.lines.flatMap(peer=>{
+   const junction=throughJunction(line,peer);
+   return junction?[{peer,...junction}]:[];
+  }).sort((a,b)=>a.gap-b.gap);
+  const activeName=game.network.lines.find(l=>l.id===activePeer)?.name;
+  const changeThrough=(peerId:string)=>useCampaign.getState().dispatch(c=>setThrough(c,owner,peerId));
   const waiting=station?snapshot?.stationQueues?.[station.id]||0:stats?.waiting||0;
   const depots=game.network.depots.filter(d=>line.stations.some(s=>s.id===d.connection?.stationId));
   const peers=station?transferStatus(game.network,station).filter(peer=>distance(station.position,peer.station.position)<=500):[];
@@ -58,16 +118,30 @@ export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station
         onKeyUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}/>
     </label>
     <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{TRAIN_PRICE.toFixed(2)} 亿</button></div>
-    <label className="atlas-field">运行方式
-      <select value={cfg.express?'express':cfg.shortTurn?'short':'local'} onChange={e=>{
-        if(e.target.value==='local'){patch({shortTurn:'',express:false});return;}
-        if(e.target.value==='short'&&central){
-          if(['turnback','double'].includes(central.trackwork)||upgrade(central.id,'turnback'))patch({shortTurn:central.id,express:false});
-        }else if(e.target.value==='express'&&central){
-          if(line.stations.some(s=>s.trackwork==='passing')||upgrade(central.id,'passing'))patch({shortTurn:'',express:true});
-        }
-      }}><option value="local">全程站站停</option><option value="short" disabled={!canShort}>核心段小交路 · 自动配置折返</option><option value="express" disabled={!canExpress}>大站快车 · 自动配置越行</option></select>
-    </label>
+    <details className="atlas-targets dispatch-service">
+      <summary>票制与运行方式{cfg.express?' · 快车':''}{cfg.shortTurn?' · 小交路':''}</summary>
+      <FareSettings value={cfg} apply={patch}/>
+      {line.stations.length>=3&&<details className="atlas-targets dispatch-service">
+       <summary>双端小交路{cfg.shortTurn?' · 运行中':''}</summary>
+       <ShortTurnControls key={line.id} line={line} cfg={cfg}/>
+      </details>}
+      {line.stations.length>=5&&<details className="atlas-targets dispatch-service">
+       <summary>大站快车{cfg.express?' · 运行中':''}</summary>
+       <ExpressControls line={line} cfg={cfg} station={station} patch={patch}/>
+      </details>}
+    </details>
+    {(activePeer||possible.length>0)&&<details className="atlas-targets dispatch-service">
+      <summary>跨线贯通{activePeer?' · '+(activeName||'已接轨'):''}</summary>
+      {activePeer?<button className="atlas-list-button" onClick={()=>changeThrough('')}>取消贯通 · 恢复独立运行</button>:
+       possible.map(({peer,from,to})=>{
+        const cost=[from,to].filter(s=>s.trackwork!=='link').length*.8;
+        const unavailable=game.schedules.some(s=>s.through&&(s.lineId===peer.id||s.through===peer.id));
+        return <button className="atlas-list-button" key={peer.id} disabled={unavailable}
+         title={from.name+' ↔ '+to.name} onClick={()=>changeThrough(peer.id)}>
+         跨线贯通直跑 · {peer.name}{unavailable?' · 已接轨':cost?' · ¥'+cost.toFixed(2)+' 亿':''}
+        </button>;
+       })}
+    </details>}
     <details className="atlas-targets dispatch-depots">
       <summary>车辆段与存车位</summary>
       <button className="atlas-list-button" onClick={()=>useCampaign.getState().standardDepot(line.id)}>一键配建标准车辆段 · ¥6.0 亿（+12 列位）</button>
@@ -87,7 +161,7 @@ export function AtlasDispatch({line,station,onClose}:{line:Line;station?:Station
         <GitBranch size={15}/>{peer.paid?'已接通':'接通付费区'} · {peer.station.name}
       </button>)}
       <TodInvestment id={station.id} tiers={['community','hub']}/>
-      {useStore.getState().xray&&<label className="atlas-field">站厅配线<select value={station.trackwork} onChange={e=>{const mode=e.target.value as Trackwork;useStore.getState().stationEdit(station.id,{trackwork:mode});}}>
+      {xray&&<label className="atlas-field">站厅配线<select value={station.trackwork} onChange={e=>{const mode=e.target.value as Trackwork;useStore.getState().stationEdit(station.id,{trackwork:mode});}}>
         {Object.entries(TRACKS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
     </>}
     <footer><button onClick={()=>{showNetwork();useStore.getState().set({xray:true,selection:station?{kind:'station',id:station.id}:null});if(station)window.__SZ_MAP?.easeTo({center:station.position,zoom:15.5,pitch:38,duration:550});}}>精修站厅 / 配线</button></footer>

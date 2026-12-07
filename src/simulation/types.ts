@@ -1,5 +1,6 @@
+import type {PulseObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,EngineeringData} from '../types';
-export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;fareMode:'flat'|'distance';shortTurn:string;express:boolean;through:string}
+export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string}
 export const defaultSchedule=(lineId:string):Schedule=>({lineId,peak:150,normal:300,low:480,cars:6,purchased:6,fare:2,perKm:.24,fareMode:'distance',shortTurn:'',express:false,through:''});
 export const TRAIN_PRICE = .35;
 export const TOD_TIERS = {
@@ -17,6 +18,6 @@ export interface LineStats {id:string;name:string;trains:number;slots:number;slo
 export interface Corridor {from:Point;to:Point;people:number;covered:boolean}
 export interface Section {points:Point[];people:number;delay:number;load?:number}
 export interface IsoCircle {center:Point;radius:number;minutes:number}
-export interface Snapshot {dailyRail?:number;dailyGenerated?:number;announcements?:Record<number,{station:string;dwelling:boolean}>;arrivals?:{station:string;people:number;fare:number;line:string;time:number}[];stationTraffic?:Record<string,number>;stationQueues?:Record<string,number>;fareRevenue?:number;energyYuan?:number;time:number;revision:number;speed:number;stats:Stats;lines:LineStats[];trains:Float64Array;queues:Float64Array;sections:Section[];corridors:Corridor[];citizen:Citizen|null;computeMs:number;debt:number}
-export type Input={type:'world';buildings:BuildingBox[];roads:EngineeringData['roads']}|{type:'init';openingLines?:string[];continueService?:boolean;blueprint:Blueprint;buildings?:BuildingBox[];roads?:EngineeringData['roads'];tod?:TodCatchment[];year:number;schedules:Schedule[];revision:number}|{type:'speed';speed:number}|{type:'follow';point?:Point;station?:string}|{type:'iso';point:Point}|{type:'recycle';buffer:ArrayBuffer};
+export interface Snapshot {pulse?:PulseObservation;dailyRail?:number;dailyGenerated?:number;announcements?:Record<number,{station:string;dwelling:boolean}>;arrivals?:{station:string;people:number;fare:number;line:string;time:number}[];stationTraffic?:Record<string,number>;stationQueues?:Record<string,number>;fareRevenue?:number;energyYuan?:number;time:number;revision:number;speed:number;stats:Stats;lines:LineStats[];trains:Float64Array;queues:Float64Array;sections:Section[];corridors:Corridor[];citizen:Citizen|null;computeMs:number;debt:number}
+export type Input={type:'world';buildings:BuildingBox[];roads:EngineeringData['roads']}|{type:'init';openingLines?:string[];continueService?:boolean;blueprint:Blueprint;buildings?:BuildingBox[];roads?:EngineeringData['roads'];tod?:TodCatchment[];year:number;pulseMonth?:number;schedules:Schedule[];revision:number}|{type:'pulse';month:number}|{type:'speed';speed:number}|{type:'follow';point?:Point;station?:string}|{type:'iso';point:Point}|{type:'recycle';buffer:ArrayBuffer};
 export type Output={type:'snapshot';snapshot:Snapshot}|{type:'coverage';ids:string[]}|{type:'iso';circles:IsoCircle[];bands:{minutes:number;rings:Point[][]}[];point:Point}|{type:'error';message:string};

@@ -1,5 +1,5 @@
 import {curve,distance,paidTransfers,transferKey,isLoop} from '../engine';
-import {expressStop,runningTime,scheduleError} from '../simulation/kernel';
+import {scheduledExpressStop,runningTime,scheduleError,throughJunction} from '../simulation/kernel';
 import {defaultSchedule,type Schedule} from '../simulation/types';
 import type {Blueprint,HistoryStation,Line,Station} from '../types';
 
@@ -8,14 +8,14 @@ interface Journey {seconds:number;stations:Set<number>;paid:boolean}
 interface RailGraph {stations:Station[];lines:number[];edges:Edge[][];loops:{indices:number[];seconds:number}[]}
 export interface MandateJourney {minutes:number[];paid:boolean;stationIds:string[]}
 
-function service(line:Line,reverse:boolean,express:boolean){
+function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
  const loop=isLoop(line);
  const count=line.stations.length;
  const order=Array.from({length:count},(_,i)=>reverse?count-1-i:i);
  if(loop)order.push(order[0]);
  const sections=order.slice(1).map((to,i)=>curve(line,line.segments[reverse?
   (order[i]+count-1)%count:order[i]]));
- const stops=order.map((index,i)=>!express||i===order.length-1||expressStop(line.stations[index],i));
+ const stops=order.map((index,i)=>!express||i===0||i===order.length-1||scheduledExpressStop(schedule,line.stations[index],i));
  const speeds=order.map((_,i)=>stops[i]?0:Math.min(sections[i-1].speed,sections[i].speed)/3.6);
  // A short block can limit the speed into the next one, even with no stop.
  for(let i=1;i<speeds.length;i++)speeds[i]=Math.min(speeds[i],Math.sqrt(speeds[i-1]**2+1.8*sections[i-1].length));
@@ -43,7 +43,7 @@ function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string
   graph.edges.push(...line.stations.map(()=>[] as Edge[]));
   let best=Infinity;
   for(const reverse of [false,true])for(const express of schedule.express?[false,true]:[false]){
-   const run=service(line,reverse,express);
+   const run=service(line,reverse,express,schedule);
    for(const arc of run.arcs){
     const via=arc.via.map(index=>start+index);
     graph.edges[start+arc.from].push({to:via.at(-1)!,via,seconds:arc.seconds});
@@ -51,6 +51,18 @@ function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string
    best=Math.min(best,run.seconds);
   }
   if(isLoop(line))graph.loops.push({indices:line.stations.map((_,i)=>start+i),seconds:best});
+ }
+ for(const cfg of schedules){
+  if(!cfg.through)continue;
+  const line=bp.lines.find(l=>l.id===cfg.lineId),peer=bp.lines.find(l=>l.id===cfg.through);
+  if(!line||scheduleError(bp,line,cfg))continue;
+  const junction=throughJunction(line,peer);
+  if(!junction)continue;
+  const from=graph.stations.indexOf(junction.from),to=graph.stations.indexOf(junction.to);
+  if(from<0||to<0)continue;
+  const seconds=runningTime(Math.max(10,junction.gap),40)+25;
+  graph.edges[from].push({to,via:[to],seconds});
+  graph.edges[to].push({to:from,via:[from],seconds});
  }
  const paidLinks=paidTransfers(bp);
  for(const [from,a] of graph.stations.entries())for(let to=from+1;to<graph.stations.length;to++){
