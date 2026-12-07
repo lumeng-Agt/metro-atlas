@@ -115,6 +115,28 @@
 .atlas-ribbon .atlas-line-name{width:91px}
 .atlas-portions{display:flex;gap:6px;font-variant-numeric:tabular-nums}
 .atlas-portions span+span{border-left:1px solid var(--atlas-edge);padding-left:6px}
+.atlas-branch-controls,.atlas-branch-controls>div{display:flex;align-items:center;gap:2px}
+.atlas-branch-controls>div{background:var(--atlas-soft);padding:2px;border-radius:7px}
+.atlas-app .atlas-branch-controls button{min-height:30px;padding:4px 6px;gap:0}
+.atlas-app .atlas-branch-controls button[aria-pressed=true]{background:var(--atlas-accent);color:var(--atlas-on);font-weight:650}
+.atlas-branch-controls{padding-right:5px;border-right:1px solid var(--atlas-edge)}
+.atlas-compare{position:absolute;z-index:6;right:20px;top:81px;width:248px;padding:7px 9px}
+.atlas-compare .atlas-table th,.atlas-compare .atlas-table td{padding:2px;line-height:1.2;font-variant-numeric:tabular-nums}
+.atlas-app .atlas-open-with-alternative{display:grid;gap:0;padding-block:3px;line-height:1.18}
+.atlas-open-with-alternative small{font-size:10px;font-weight:450}
+.atlas-compare th:first-child{width:39%}
+.atlas-compare tr:last-child>*{border-bottom:0}
+.atlas-compare strong{color:var(--atlas-accent)}
+.atlas-app:has(.atlas-compare) .atlas-mandate,.atlas-app:has(.atlas-finale[open]) .atlas-compare{display:none}
+.atlas-finale{position:fixed;inset:81px 20px auto auto;margin:0;width:min(314px,calc(100% - 40px));padding:14px;gap:8px;color:var(--atlas-ink)}
+.atlas-finale[open]{display:grid}
+.atlas-finale::backdrop{background:transparent}
+.atlas-finale header b{color:var(--atlas-accent);font-size:14px}
+.atlas-finale dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0}
+.atlas-finale dl div{padding-top:5px;border-top:1px solid var(--atlas-edge)}
+.atlas-finale dt{color:var(--atlas-dim);font-size:11px}
+.atlas-finale dd{margin:0;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.atlas-finale-medals{display:flex;gap:6px;padding:3px 0}
 .atlas-lens-legend{position:fixed;bottom:27px;left:18px;max-width:calc(50vw - 256px);background:var(--atlas-paper);border:1px solid var(--atlas-edge);border-radius:7px;padding:5px 8px;font-size:11px;line-height:1.35;pointer-events:none}
 .atlas-live .atlas-congestion{background:#b44c2219;color:var(--atlas-copper);font-size:11px;padding:5px 7px}
 .atlas-congestion small{color:inherit;white-space:nowrap}

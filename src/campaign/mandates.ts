@@ -122,6 +122,7 @@ export interface MandateProgress {
   completed: Record<string,number>;
   traffic: Record<string,number>;
   awarded?: Record<string,2|3>;
+  finaleShown?: boolean;
 }
 export interface MandateWorld {
   year: number;
@@ -178,6 +179,26 @@ export function connectionProgress(bp: Blueprint, targets: Targets, traffic: Rec
 }
 
 export const MANDATE_GRADES=['待达标','达标','优良','典范'] as const;
+export function allMandatesCompleted(progress?:MandateProgress){
+  return !!progress&&ALL_MANDATES.every(m=>progress.completed[m.id]!==undefined);
+}
+
+export function mandateMedals(progress:MandateProgress){
+  const medals={bronze:0,silver:0,gold:0};
+  for(const {id} of ALL_MANDATES){
+    if(progress.completed[id]===undefined)continue;
+    const grade=progress.awarded?.[id];
+    medals[grade===3?'gold':grade===2?'silver':'bronze']++;
+  }
+  return medals;
+}
+
+export function finaleGrade(gold:number,monthlyNet:number){
+  const share=gold/ALL_MANDATES.length;
+  if(share>=.8&&monthlyNet>=0)return '总规划师';
+  return share>=.5?'卓越':'合格';
+}
+
 export function rateMandate(world:MandateWorld,history:HistoryData,m:HistoricalMandate,
  queues:Record<string,number>={},inactive?:ReadonlySet<string>){
  const {minutes,paid,stationIds}=assessMandateTravel(world.network,m.id,mandateTargets(history,m),world.schedules,inactive,m.id==='next');
@@ -217,7 +238,10 @@ export function updateMandates(world: MandateWorld, history: HistoryData, book: 
     if(grade===3)book(m.title+' · 典范追加奖金',m.reward*.5);
     if(grade>awarded&&(grade===2||grade===3))(progress.awarded??={})[m.id]=grade;
   }
-
+  if(!progress.finaleShown&&allMandatesCompleted(progress)){
+    progress.finaleShown=true;
+    return true;
+  }
 }
 
 export function nextMandateMonth(world: MandateWorld, orders=MANDATES) {

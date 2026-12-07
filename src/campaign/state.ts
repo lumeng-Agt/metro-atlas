@@ -14,17 +14,34 @@ export function settleMandateTraffic(traffic:Record<string,number>,inactive:Read
  const before=current.mandates.traffic;
  const changed=Object.keys(before).length!==Object.keys(traffic).length||Object.entries(traffic).some(([id,n])=>before[id]!==n);
  const c={...current,mandates:structuredClone(current.mandates),entries:[...current.entries]};
- updateMandates(c,atlasHistory,(label,amount)=>book(c,'融资',label,amount),changed?traffic:before,inactive,queues);
+ const showFinale=updateMandates(c,atlasHistory,(label,amount)=>book(c,'融资',label,amount),changed?traffic:before,inactive,queues);
  if(c.entries.length===current.entries.length){
-  if(!changed)return;
+  if(!changed&&!showFinale)return;
   c.entries=current.entries;
  }
- useCampaign.setState({game:c});
+ useCampaign.setState({game:c,...(showFinale&&{finaleOpen:true})});
+ if(showFinale){
+  try{saveSlot('自动保存');}catch{useCampaign.setState({error:'自动保存失败，请导出存档'});}
+ }
 }
-interface State {clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:()=>void;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
+export const hasDraftContent=(draft:Blueprint)=>!!(draft.lines.length||draft.passages.length||draft.depots.length);
+
+interface State {finaleOpen:boolean;copyAtoB:()=>boolean;clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:()=>void;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
 let loading=false;
 function display(c:Campaign,planning=true,resetClock=false){loading=true;if(resetClock)useCampaign.setState({clockProgress:c.clockProgress||0});useStore.setState({blueprint:planning?c.drafts[c.active]:c.network,year:c.year,selection:null,activeLine:null,past:[],future:[],tool:'select',depotLine:null,depotDraft:[],ghost:false,xray:false});useOperations.setState({enabled:true,schedules:JSON.stringify(c.schedules)===JSON.stringify(useOperations.getState().schedules)?useOperations.getState().schedules:c.schedules,speed:useOperations.getState().speed,followMode:false});loading=false;}
-export const useCampaign=create<State>((set,get)=>({clockProgress:0,opening:null,fundOpening:()=>get().mutate(fundOpening),game:null,menu:true,panel:'none',planning:true,error:'',set:p=>set(p),start:(h,y,sandbox=false,asOf)=>{clearTimeout(openingTimer);set({opening:null});const c=atlasHistory?newAtlasCampaign(h,y,sandbox,asOf):newCampaign(h,y),planning=!atlasHistory&&y===1998;display(c,planning,true);useOperations.setState({speed:1,layer:'none',panel:false,isoPoint:null,iso:[],bands:[],followMode:false,cameraFollow:false});set({game:c,menu:false,panel:'none',planning,error:''});window.dispatchEvent?.(new Event('sz-city-start'));window.__SZ_MAP?.easeTo({center:y===1998?[114.087,22.542]:[114.04,22.61],zoom:y===1998?12.6:11.1,pitch:atlasHistory?38:48,bearing:-18,padding:{left:0,right:0,top:0,bottom:0},duration:800});},switchBranch:id=>{const c={...get().game!,active:id};display(c);set({game:c,planning:true});useStore.setState({tool:'build',activeLine:c.drafts[id].lines.at(-1)?.id||null});},mutate:fn=>{try{const c=structuredClone(get().game!);fn(c);const previous=get().game!;if(JSON.stringify(c.network)===JSON.stringify(previous.network))c.network=previous.network;set({game:c,error:''});}catch(e){set({error:(e as Error).message});}},dispatch:fn=>{
+export const useCampaign=create<State>((set,get)=>({finaleOpen:false,clockProgress:0,opening:null,fundOpening:()=>get().mutate(fundOpening),game:null,menu:true,panel:'none',planning:true,error:'',set:p=>set(p),start:(h,y,sandbox=false,asOf)=>{clearTimeout(openingTimer);set({opening:null});const c=atlasHistory?newAtlasCampaign(h,y,sandbox,asOf):newCampaign(h,y),planning=!atlasHistory&&y===1998;display(c,planning,true);useOperations.setState({speed:1,layer:'none',panel:false,isoPoint:null,iso:[],bands:[],followMode:false,cameraFollow:false});set({game:c,menu:false,panel:'none',planning,error:'',finaleOpen:false});window.dispatchEvent?.(new Event('sz-city-start'));window.__SZ_MAP?.easeTo({center:y===1998?[114.087,22.542]:[114.04,22.61],zoom:y===1998?12.6:11.1,pitch:atlasHistory?38:48,bearing:-18,padding:{left:0,right:0,top:0,bottom:0},duration:800});},switchBranch:id=>{
+ const {game,opening}=get();
+ if(!game||opening)return;
+ const c={...game,active:id};display(c);set({game:c,planning:true});
+ const line=draftLine(c.drafts[id]);
+ useStore.setState({tool:'build',activeLine:line?.id||null});
+ },copyAtoB:()=>{
+ const {game,opening,planning}=get();
+ if(!game||opening||!hasDraftContent(game.drafts.A)||hasDraftContent(game.drafts.B))return false;
+ set({game:{...game,drafts:{...game.drafts,B:structuredClone(game.drafts.A)}}});
+ if(planning&&game.active==='B')get().switchBranch('B');
+ return true;
+ },mutate:fn=>{try{const c=structuredClone(get().game!);fn(c);const previous=get().game!;if(JSON.stringify(c.network)===JSON.stringify(previous.network))c.network=previous.network;set({game:c,error:''});}catch(e){set({error:(e as Error).message});}},dispatch:fn=>{
  const before=get().game?.network;
  get().mutate(fn);
  if(get().error)return;
@@ -46,7 +63,7 @@ export const useCampaign=create<State>((set,get)=>({clockProgress:0,opening:null
  const {station,cost,transfers}=result;
  useStore.setState({...(!get().planning&&{past:[],future:[]}),selection:{kind:'station',id:station.id},
   notice:'✓ '+station.name+'已投入运营 · ¥'+cost.toFixed(2)+' 亿'+(transfers?' · 接通 '+transfers+' 条付费区通道':'')});
- },restore:v=>{const c=validateSave(v);clearTimeout(openingTimer);set({opening:null});c.operatingHour=0;const pending=c.projects.some(p=>p.openingAt!==undefined&&p.elapsed<p.months);const planning=atlasHistory?(c.drafts[c.active].lines.some(l=>l.stations.length>0)&&!pending):!pending;display(c,planning,true);if(planning&&atlasHistory)useStore.setState({activeLine:draftLine(c.drafts[c.active])?.id||null,tool:'build'});set({game:c,menu:false,planning,error:''});window.dispatchEvent?.(new Event('sz-city-start'));resumeOpening();},adopt:id=>{if(get().opening)return;get().mutate(c=>{if(atlasHistory)validateNewRail(c.drafts[id]);beginOpening(c,c.drafts[id]);c.guideDismissed=true;});if(get().error)return;const c=get().game!;display(c,false);set({planning:false});resumeOpening();},fastForward:()=>{
+ },restore:v=>{const c=validateSave(v);clearTimeout(openingTimer);set({opening:null});c.operatingHour=0;const pending=c.projects.some(p=>p.openingAt!==undefined&&p.elapsed<p.months);const planning=atlasHistory?(c.drafts[c.active].lines.some(l=>l.stations.length>0)&&!pending):!pending;display(c,planning,true);if(planning&&atlasHistory)useStore.setState({activeLine:draftLine(c.drafts[c.active])?.id||null,tool:'build'});set({game:c,menu:false,planning,error:'',finaleOpen:false});window.dispatchEvent?.(new Event('sz-city-start'));resumeOpening();},adopt:id=>{if(get().opening)return;get().mutate(c=>{if(atlasHistory)validateNewRail(c.drafts[id]);beginOpening(c,c.drafts[id]);c.guideDismissed=true;});if(get().error)return;const c=get().game!;display(c,false);set({planning:false});resumeOpening();},fastForward:()=>{
  const c=get().game,target=c?nextMandateMonth(c,ALL_MANDATES):undefined;if(!c||target===undefined)return;
  const ops=useOperations.getState(),accounts=estimatedDailyAccounts(),traffic=ops.snapshot?.stationTraffic||{};
  get().mutate(world=>{
@@ -61,7 +78,7 @@ export const useCampaign=create<State>((set,get)=>({clockProgress:0,opening:null
 useStore.subscribe((s,p)=>{const g=useCampaign.getState();if(!loading&&g.game&&s.blueprint!==p.blueprint){if(g.planning)g.mutate(c=>{c.drafts[c.active]=s.blueprint;});else{let paid=0;g.mutate(c=>{if(atlasHistory){const changed={...s.blueprint,lines:s.blueprint.lines.filter(l=>{const old=p.blueprint.lines.find(v=>v.id===l.id);return !old||JSON.stringify(l.segments)!==JSON.stringify(old.segments);})};validateNewRail(changed);}paid=applyImmediateEdit(c,s.blueprint,p.blueprint);});loading=true;useStore.setState({blueprint:useCampaign.getState().game!.network,notice:useCampaign.getState().error||('✓ 已即时更新运营线网'+(paid?' · 扣款 ¥'+paid.toFixed(2)+' 亿':''))});loading=false;}}});
 function draftLine(blueprint:Blueprint, activeId?:string|null) {
  const active=blueprint.lines.find(line=>line.id===activeId);
- return active?.stations.length?active:blueprint.lines.filter(line=>line.stations.length>0).at(-1)||active;
+ return active?.stations.length?active:blueprint.lines.filter(line=>line.stations.length>0).at(-1)||active||blueprint.lines.at(-1);
 }
 
 export function resumeConstruction(requestedId?:string){

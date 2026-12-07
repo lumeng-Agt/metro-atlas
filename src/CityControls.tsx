@@ -48,7 +48,7 @@ function NetworkCard({line,live,stats,onResume,onDispatch}:{
   {live&&stats&&<div className="line-health">
    <div><label htmlFor={'load-'+line.id}>峰值满载 {load.toFixed(0)}%</label>
     <meter id={'load-'+line.id} min={0} max={100} high={85} optimum={50} value={Math.min(100,load)}/></div>
-   <div><span>日客流 {Math.round(stats.dailyRiders).toLocaleString('zh-CN')} 人次</span>
+   <div><span title="按线路统计登车人次，换乘在多条线上各计一次。顶栏为选择轨道出行的人数。">今日登车 {Math.round(stats.dailyRiders).toLocaleString('zh-CN')} 人次</span>
     <b className={net<0?'line-loss':'line-profit'}>{net<0?'亏损':net>0?'盈利':'净额'} {net<0?'−':net>0?'+':''}¥{Math.abs(net).toFixed(2)} 亿/月</b></div>
   </div>}
   <div className="network-card-actions">

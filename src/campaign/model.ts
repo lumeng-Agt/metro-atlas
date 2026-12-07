@@ -461,6 +461,7 @@ export function validateSave(v:unknown):Campaign {const c=structuredClone(v) as 
  cfg.shortTurnStart!==undefined&&typeof cfg.shortTurnStart!=='string'||
  cfg.expressStops!==undefined&&(!Array.isArray(cfg.expressStops)||cfg.expressStops.some(id=>typeof id!=='string')))throw Error('调度存档损坏');}c.objectives??={...emptyProgress(),claimed:OBJECTIVES.filter(o=>o.year<(c.year>=2022?2022:c.year>=2016?2016:c.year>=2011?2011:1998)).map(o=>o.id)};if(!Array.isArray(c.objectives.claimed)||c.objectives.claimed.some(id=>!OBJECTIVES.some(o=>o.id===id))||new Set(c.objectives.claimed).size!==c.objectives.claimed.length||![c.objectives.rail,c.objectives.share].every(n=>Number.isFinite(n)&&n>=0)||c.objectives.share>100||typeof c.objectives.lastReward!=='string')throw Error('阶段目标存档损坏');if(c.mandates){
  const keys=new Set(ALL_MANDATES.map(m=>m.id));
+ if(c.mandates.finaleShown!==undefined&&typeof c.mandates.finaleShown!=='boolean')throw Error('总评存档损坏');
  for(const index of [c.mandates.granted,c.mandates.completed]){
   if(!index||typeof index!=='object'||Array.isArray(index)||Object.entries(index).some(([id,n])=>!keys.has(id)||!Number.isInteger(n)||n<1998*12||n>c.year*12+c.month))throw Error('历史使命存档损坏');
  }

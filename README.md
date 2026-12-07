@@ -1,10 +1,16 @@
-# 造一座地铁：深圳 · v3.4.0
+# 造一座地铁：深圳 · v3.5.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.4.0/`，完整解压 `ShenzhenSubwayBuilder-v3.4.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.5.0/`，完整解压 `ShenzhenSubwayBuilder-v3.5.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.5.0 走线比选与终局总评
+
+- **A/B 走线比选** · 建线条可切换两份独立草稿，也可在 B 为空时复制 A。两份方案各有至少一条两站及以上线路时显示造价、站数、里程、步行圈人口、端到端用时和敷设里程。逐项加粗低造价、短里程、短用时、多站或高覆盖的方案。地下与高架两行加粗该工法里程较多的一侧。通车提交当前方案并清空两份草稿。
+- **终局总评** · 27 项使命全部完成后首次运营结算会弹出总评。金星统计使用已结算的最高奖章。金星达到 80% 且预计月净收支非负为「总规划师」，金星达到 50% 为「卓越」，其余为「合格」。可继续在原城扩建，也可从阶段对比白皮书重新查看当前的线网与账目指标。
+- **今日登车** · 体检卡注明按线路统计登车人次。换乘在多条线上各计一次，顶栏显示选择轨道出行的人数。
 
 ## v3.4.0 治堵处方、线路体检与 Y 字交路
 
@@ -48,10 +54,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v34
+npm run verify:v35
 ```
 
-[实机截图](docs/screenshots/v3.4/) · [Electron 离线验证报告](docs/screenshots/v3.4/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.5/) · [Electron 离线验证报告](docs/screenshots/v3.5/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 
