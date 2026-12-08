@@ -1,10 +1,17 @@
-# 造一座地铁：深圳 · v3.5.0
+# 造一座地铁：深圳 · v3.6.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.5.0/`，完整解压 `ShenzhenSubwayBuilder-v3.5.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.6.0/`，完整解压 `ShenzhenSubwayBuilder-v3.6.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.6.0 偿债、城际快线、换乘中庭与时间推进
+
+- **提前偿还城建债** · 资金账本可偿还 ¥50 亿、¥100 亿或按可用现金最大清偿，并预览月省债息。授信用量回落至 60% 或以下时，历史剧本按 3.4% 年息计息，预计月净收支和总评即时更新。
+- **IC 城际快线** · 历史剧本从 2016 年解锁，沙盒可直接选择。设计时速 160 km/h，站台 200 m，默认为 8 节编组。最小站距 1.2 km，区间土建单价为常规同工法的 1.25 倍，列车 ¥0.55 亿/列。起步价和单次票价均可选 ¥5。
+- **综合换乘中庭** · 三线及以上枢纽可在调车卡花 ¥4.50 亿扩建。工程补齐枢纽内异线付费通道，缩短站内换乘时间，并把站台触发拥挤停站延误的候车阈值提高 60%。
+- **主动推进时间** · 顶栏可前进 1 个月或逐月推进 1 年。遇到新使命、影响高架或地面运营的台风预警、首次终局总评时暂停。走完 12 个月时汇总本次推进记入账本的收入、支出和净变动。历史模式与自由沙盒均可推进，已有 `version: 3` 存档可继续读取。
 
 ## v3.5.0 走线比选与终局总评
 
@@ -54,10 +61,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v35
+npm run verify:v36
 ```
 
-[实机截图](docs/screenshots/v3.5/) · [Electron 离线验证报告](docs/screenshots/v3.5/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.6/) · [Electron 离线验证报告](docs/screenshots/v3.6/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 

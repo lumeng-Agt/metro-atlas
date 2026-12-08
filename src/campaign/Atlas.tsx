@@ -4,7 +4,7 @@ import {ArrowRight,TriangleAlert,BookOpen,Compass,FastForward,Landmark,Layers3,M
 import {QuickSearch,RenderControls,NetworkOverview} from '../CityControls';
 import PitchControl from '../PitchControl';
 import {editing} from '../camera';
-import {distance,evaluateSegment,FORMATIONS,isLoop,METHODS,qianhaiTunnel,totals} from '../engine';
+import {distance,evaluateSegment,FORMATIONS,isLoop,METHODS,qianhaiTunnel,totals,icAvailable,icSpacingError} from '../engine';
 import {useStore} from '../store';
 import {estimatedDailyAccounts,follow,send,useOperations,MACRO_RIDER_SCALE} from '../simulation/client';
 import type {Blueprint,HistoryData,HistoryRecord,HistoryStation,Method,Formation,Point} from '../types';
@@ -12,7 +12,7 @@ import {lineKey,uniqueStations,type SpatialContext} from '../historyJourney/mode
 import {createStationStories} from '../historyJourney/stationStory';
 import {ALL_MANDATES,allMandatesCompleted,connectionProgress,currentMandate,finaleGrade,mandateMedals,MANDATE_GRADES,rateMandate,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
 import {useReference} from './reference';
-import {ERAS,bondRoom,creditLimit,debtInterestRate,INFILL_MIN_LENGTH,monthlyAccounts,quote,recordLine,snapshot,type Campaign} from './model';
+import {ERAS,bondRoom,creditLimit,debtInterestRate,bondRepayment,maxBondRepayment,infillMinLength,monthlyAccounts,quote,recordLine,snapshot,type Campaign} from './model';
 import {hasDraftContent,loadSlot,resumeConstruction,saveSlot,showNetwork,useCampaign} from './state';
 import {AtlasDispatch,FareSettings,TodInvestment} from './AtlasDispatch';
 import {cityPulse} from './pulses';
@@ -53,7 +53,7 @@ function StoryBubble({lookup}:{lookup:ReturnType<typeof createStationStories>}){
  </aside>;
 }
 
-function Clock(){
+function Clock({onNotice}:{onNotice:(message:string)=>void}){
  const {year,month,infinite,next}=useCampaign(useShallow(g=>({year:g.game?.year,month:g.game?.month,infinite:g.game?.infinite,next:g.game?nextMandateMonth(g.game,ALL_MANDATES):undefined})));
  const speed=useOperations(o=>o.speed);
  const pulse=year!==undefined&&cityPulse(year*12+(month??0));
@@ -61,6 +61,7 @@ function Clock(){
    <time data-testid="world-date">{year}.{String((month||0)+1).padStart(2,'0')}{year===2026&&month===9?'.01':''}</time>
    {[0,1,2,4].map(v=><button key={v} aria-pressed={speed===v} onClick={()=>useOperations.getState().set({speed:v})}>{v?v+'×':'暂停'}</button>)}
    {!infinite&&<button className="atlas-next" data-testid="fast-forward" disabled={next===undefined} onClick={()=>useCampaign.getState().fastForward()}><FastForward size={15}/>下一使命</button>}
+   <div className="atlas-time-steps" role="group" aria-label="推进月份"><button onClick={()=>onNotice(useCampaign.getState().advanceTime(1))}>+1月</button><button onClick={()=>onNotice(useCampaign.getState().advanceTime(12))}>+1年</button></div>
    {pulse&&<details className="atlas-pulse" key={pulse.label} data-testid="city-pulse">
     <summary title={pulse.description}>{pulse.label}</summary>
     <div className="atlas-card" data-atlas-chrome>{pulse.description}。重点站候车全月低于 900 人，可获 ¥{pulse.reward} 亿嘉奖。</div>
@@ -121,16 +122,33 @@ function Finance({game}:{game:Campaign}){
   return {fareMode,fare,perKm};
  });
  const [applied,setApplied]=useState(false);
+ const [repaymentNotice,setRepaymentNotice]=useState('');
  const values=useOperations(useShallow(o=>monthlyAccounts(game,o.snapshot?.stationTraffic||{},estimatedDailyAccounts())));
  const limit=creditLimit(game),room=bondRoom(game),bond=Math.min(100,Math.floor(room*100)/100);
+ const maxRepayment=maxBondRepayment(game);
+ const repaymentChoices=[
+  {label:'偿还 ¥50 亿',amount:50},{label:'偿还 ¥100 亿',amount:100},{label:'最大清偿',amount:maxRepayment},
+ ].map(choice=>({...choice,preview:bondRepayment(game,choice.amount)}));
+ const maxSavings=repaymentChoices[2].preview?.monthlySavings??0;
  const rows=[['票款',values.fare],['牵引电费',values.energy],['车站车辆运维',values.maintenance],
   ['城建债月息',values.interest],['TOD 物业反哺',values.tod],['预计月净收支',values.net]] as const;
  return <><h3>{game.infinite?'无限资金':yuan(game.cash)}</h3>
-  {!game.infinite&&<><p>城建债授信 · 已用 {yuan(game.debt)} / {yuan(limit)}</p>
+  {(!game.infinite||game.debt>0)&&<><p>城建债授信 · 已用 {yuan(game.debt)} / {yuan(limit)}</p>
    <progress aria-label="城建债授信已用" max={limit} value={game.debt}/>
    <p>剩余 {yuan(room)} · 当前年利率 {(debtInterestRate(game)*100).toFixed(1)}%</p>
-   <button disabled={bond<=0} onClick={()=>useCampaign.getState().bond(bond)}>发行城建债 · {yuan(bond)}</button>
-   {room<100&&<small>采用顺路高架降低造价，或开发 TOD 扩大授信。</small>}
+   {game.debt>0&&<section className="atlas-repayment" aria-label="提前偿还城建债">
+    <div className="atlas-actions">{repaymentChoices.map(({label,amount,preview})=><button key={label}
+     disabled={!preview} title={preview?'实还 ¥'+preview.pay.toFixed(2)+' 亿 · 预计月省 ¥'+preview.monthlySavings.toFixed(2)+' 亿':'可用现金不足'}
+     onClick={()=>{
+      useCampaign.getState().repayBond(amount);
+      if(!useCampaign.getState().error&&preview)
+       setRepaymentNotice('已偿还 ¥'+preview.pay.toFixed(2)+' 亿 · 月省 ¥'+preview.monthlySavings.toFixed(2)+' 亿');
+     }}>{label}</button>)}</div>
+    <small>最大清偿 {yuan(maxRepayment)} · 预计月省 ¥{maxSavings.toFixed(2)} 亿</small>
+   </section>}
+   {repaymentNotice&&<small role="status">{repaymentNotice}</small>}
+   {!game.infinite&&<button disabled={bond<=0} onClick={()=>useCampaign.getState().bond(bond)}>发行城建债 · {yuan(bond)}</button>}
+   {!game.infinite&&room<100&&<small>采用顺路高架降低造价，或开发 TOD 扩大授信。</small>}
   </>}
   <h3>全网统一票价</h3>
   <FareSettings value={policy} apply={patch=>{setPolicy({...policy,...patch});setApplied(false);}}/>
@@ -191,10 +209,11 @@ function DraftComparison({a,b}:{a:Blueprint;b:Blueprint}){
 
 function BuildRibbon({openLine,onNotice}:{openLine:()=>void;onNotice:(message:string)=>void}){
  const s=useStore(useShallow(s=>({tool:s.tool,active:s.activeLine,bp:s.blueprint,method:s.buildMethod,color:s.color,formation:s.formation,notice:s.notice})));
- const {cash,infinite,opening,active,drafts}=useCampaign(useShallow(g=>({
+ const {cash,infinite,year,opening,active,drafts}=useCampaign(useShallow(g=>({
   cash:g.game?.cash||0,infinite:g.game?.infinite,opening:g.opening,
-  active:g.game?.active,drafts:g.game?.drafts,
+  active:g.game?.active,drafts:g.game?.drafts,year:g.game?.year??1998,
  })));
+ const canChooseIc=icAvailable(year,infinite);
  const cost=useMemo(()=>s.tool==='build'?quote(s.bp):null,[s.bp,s.tool]);
  const line=s.bp.lines.find(l=>l.id===s.active);
  const portions=useMemo(()=>line?.segments.length?Object.entries(totals({...s.bp,lines:[line],passages:[],depots:[]}).portions)
@@ -237,9 +256,15 @@ function BuildRibbon({openLine,onNotice}:{openLine:()=>void;onNotice:(message:st
     const color=e.target.value;const st=useStore.getState();st.set({color});if(line)st.edit(bp=>{bp.lines.find(l=>l.id===line.id)!.color=color;});
    }}/>
    <select aria-label="车辆制式" value={line?.formation||s.formation} disabled={!!line?.extension} onChange={e=>{
-     const formation=e.target.value as Formation,st=useStore.getState();st.set({formation});
+     const formation=e.target.value as Formation,st=useStore.getState();
+     if(formation==='IC'){
+      if(!canChooseIc)return;
+      const reason=line&&icSpacingError(line);
+      if(reason){onNotice(reason);return;}
+     }
+     st.set({formation});
      if(line)st.edit(bp=>{const l=bp.lines.find(l=>l.id===line.id)!;l.formation=formation;for(const station of l.stations)station.platform=FORMATIONS[formation].platform;});
-   }}><option value="4A">4节经济编组</option><option value="6B">6B 轻巧线</option><option value="6A">6A 标准干线</option><option value="8A">8A 120km/h 快线</option>{line?.formation==='IC'&&<option value="IC">城际快线</option>}</select>
+   }}><option value="4A">4节经济编组</option><option value="6B">6B 轻巧线</option><option value="6A">6A 标准干线</option><option value="8A">8A 120km/h 快线</option><option value="IC" disabled={!canChooseIc}>{canChooseIc?FORMATIONS.IC.label:'IC 160km/h 城际（2016 解锁）'}</option></select>
    <select aria-label="敷设偏好" title="用于后续新区间，点击地图上的草稿区间可单独切换" value={s.method}
     onChange={e=>useStore.getState().set({buildMethod:e.target.value as Method})}>
     <option value="auto">智能自动</option><option value="tunnel">地下盾构</option><option value="elevated">顺路高架</option>
@@ -416,7 +441,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
   return <section className="dispatch-section" data-testid="segment-card">
    <h2>{from?.name} ↔ {to?.name}</h2>
    <small>{(section.length/1000).toFixed(2)} km · {METHODS[section.method].label} · 设计 {section.speed} km/h</small>
-   {section.length>=INFILL_MIN_LENGTH&&<button className="atlas-primary" disabled={!!g.opening}
+   {section.length>=infillMinLength(selectedLine)&&<button className="atlas-primary" disabled={!!g.opening}
     onClick={()=>useStore.getState().infillStation()}>在此区间增设新站</button>}
    {s.xray?<small>拖动青色区间控制点可调整曲线。</small>:
     <button onClick={()=>useStore.getState().set({xray:true})}>地下 X-Ray 精修</button>}
@@ -425,7 +450,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
  const drawers={archive:'1992—2026 历史档案',growth:'单线生长履历',report:'阶段对比白皮书',save:'存档中心',network:'我的线网与调车',advanced:'进阶精修',finance:'城市资金账本'};
  return <>
  {g.menu?<StartMenu enter={enter} open={()=>navigate('archive')} onRestore={()=>restore('自动保存')}/>:c&&<>
-   <div className="atlas-top"><Clock/><LiveMetrics open={()=>navigate('finance')} onCongestion={(id,point)=>{
+   <div className="atlas-top"><Clock onNotice={setNotice}/><LiveMetrics open={()=>navigate('finance')} onCongestion={(id,point)=>{
     navigate(null);showNetwork();useStore.getState().set({selection:{kind:'station',id}});safeFly(point,14.5);
    }}/><div className="atlas-toolbar atlas-tools" data-atlas-chrome>
     <QuickSearch/><button aria-label={s.theme==='light'?'切换夜景':'切换日景'} data-testid="theme" onClick={toggleTheme}>{s.theme==='light'?<Moon size={17}/>:<Sun size={17}/>}</button>
@@ -471,7 +496,7 @@ export default function Atlas({history,spatial}:{history:HistoryData;spatial:Spa
    <div className="atlas-attribution">© OpenStreetMap contributors</div>
  </>}
  {(notice||g.error)&&<div className="atlas-card atlas-toast" role="status">{g.error||notice}</div>}
- {drawer&&<aside className="atlas-card atlas-drawer" role="dialog" aria-label={drawers[drawer]}><header><h2>{drawers[drawer]}</h2><button aria-label="关闭抽屉" onClick={()=>navigate(null)}><X size={20}/></button></header>
+ {drawer&&<aside className={'atlas-card atlas-drawer'+(drawer==='finance'?' atlas-finance-drawer':'')} data-atlas-chrome={drawer==='finance'?true:undefined} role="dialog" aria-label={drawers[drawer]}><header><h2>{drawers[drawer]}</h2><button aria-label="关闭抽屉" onClick={()=>navigate(null)}><X size={20}/></button></header>
  <div className="atlas-drawer-content">
  {drawer==='archive'&&<>
    <input className="atlas-search" aria-label="查找历史档案" placeholder="查年份、线路或站名" value={filter} onChange={e=>{setFilter(e.target.value);setRecord(null);setStation(null);setEventId('');}}/>

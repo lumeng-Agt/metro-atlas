@@ -12,10 +12,12 @@
 .atlas-toolbar{min-height:49px;display:flex;align-items:center;gap:4px;padding:4px}
 .atlas-top{position:absolute;top:15px;left:20px;right:20px;z-index:8;display:flex;align-items:start;justify-content:space-between;gap:10px;pointer-events:none}
 .atlas-top>*{pointer-events:auto}
-.atlas-clock{border-radius:30px;padding-inline:7px;font-variant-numeric:tabular-nums}
-.atlas-clock time{font-size:15px;font-weight:700;padding:0 10px;white-space:nowrap;color:var(--atlas-accent)}
-.atlas-clock button{min-width:34px;border-radius:30px}
-.atlas-clock .atlas-next{border-left:1px solid var(--atlas-edge);border-radius:6px;padding-left:10px}
+.atlas-clock{border-radius:30px;padding-inline:6px;gap:1px;font-variant-numeric:tabular-nums}
+.atlas-clock time{font-size:15px;font-weight:700;padding:0 6px;white-space:nowrap;color:var(--atlas-accent)}
+.atlas-clock button{min-width:29px;border-radius:30px;padding-inline:5px;gap:4px}
+.atlas-time-steps{display:flex;border-left:1px solid var(--atlas-edge);padding-inline:1px}
+.atlas-time-steps button{padding-inline:5px}
+.atlas-clock .atlas-next{border-left:1px solid var(--atlas-edge);border-radius:6px;padding-left:6px}
 .atlas-live{gap:8px;padding:3px 8px;font-variant-numeric:tabular-nums}
 .atlas-live>div,.atlas-live>button{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px;text-align:left}
 .atlas-live>button{padding:5px 7px}
@@ -63,6 +65,12 @@
 .atlas-app .terminal-extend,.atlas-app .pitch-control{background:var(--atlas-paper);color:var(--atlas-ink);border:1px solid var(--atlas-edge)}
 .atlas-attribution{position:absolute;bottom:7px;right:12px;z-index:3;color:var(--atlas-ink);font-size:9px;padding:3px 7px;background:var(--atlas-paper);border-radius:5px}
 .atlas-drawer{position:absolute;z-index:25;right:13px;top:13px;bottom:13px;width:min(510px,calc(100% - 26px));display:flex;flex-direction:column;padding:18px}
+.atlas-finance-drawer{top:81px;right:20px;bottom:auto;width:min(300px,calc(100% - 40px));max-height:min(360px,calc(100% - 100px));padding:12px}
+.atlas-finance-drawer>header{flex-shrink:0}
+.atlas-finance-drawer .atlas-drawer-content{gap:7px;padding-top:8px}
+.atlas-repayment{display:grid;gap:4px}
+.atlas-repayment .atlas-actions{gap:3px}
+.atlas-repayment button{padding-inline:5px;min-height:30px}
 .atlas-drawer>header{padding:6px 0 13px;border-bottom:1px solid var(--atlas-edge)}
 .atlas-drawer-content{padding:14px 3px 8px 0;overflow:auto;display:flex;align-items:stretch;flex-direction:column;gap:9px;scrollbar-width:thin}
 .atlas-drawer h3{font-size:14px;margin:9px 0 2px}

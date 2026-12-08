@@ -5,8 +5,18 @@ export const FORMATIONS:Record<Formation,{label:string;speed:number;platform:num
  '6B':{label:'6B 局域线',speed:80,platform:120,description:'轻巧灵活 · 6 辆 B 型'},
  '6A':{label:'6A 标准干线',speed:100,platform:140,description:'城市骨架 · 6 辆 A 型'},
  '8A':{label:'8A 市域快线',speed:120,platform:186,description:'大运量快线 · 8 辆 A 型'},
- 'IC':{label:'城际快线',speed:160,platform:200,description:'跨城联通 · 城际动车'}
+ 'IC':{label:'IC 160km/h 城际快线',speed:160,platform:200,description:'跨城联通 · 城际动车'}
 };
+export const IC_MIN_GAP=1200;
+export const IC_SPACING_HINT='📏 城际快线最小站距 1.2 km，请拉远设站';
+export const icAvailable=(year:number,sandbox=false)=>sandbox||year>=2016;
+export const belowIcGap=(a:Point,b:Point)=>distance(a,b)<IC_MIN_GAP-1e-6;
+export function icSpacingError(line:Line){
+ const stations=line.stations;
+ const tooClose=stations.some((s,i)=>i>0&&belowIcGap(stations[i-1].position,s.position))||
+  isLoop(line)&&belowIcGap(stations.at(-1)!.position,stations[0].position);
+ return tooClose?IC_SPACING_HINT:'';
+}
 export const METHODS:Record<Exclude<Method,'auto'>,{label:string;rate:number;color:string}>={elevated:{label:'高架',rate:3,color:'#9ad6ff'},surface:{label:'地面',rate:2,color:'#c1bdff'},cut:{label:'明挖浅埋',rate:7,color:'#f2c66b'},tunnel:{label:'深埋盾构',rate:8,color:'#6de1cc'}};
 export const TRACKS={none:'无配线普通站',single:'单渡线',double:'双渡线',turnback:'中间折返存车线',passing:'四线越行站台',link:'跨线联络线'};
 export const blank=():Blueprint=>({version:1,lines:[],passages:[],depots:[]});
@@ -92,7 +102,7 @@ export function evaluateSegment(line:Line,s:Segment){
  const method=s.method==='auto'?automatic:s.method;
  const demolition=s.method!=='auto'&&(method==='cut'||method==='surface')?hits.reduce((sum,b)=>{const size=local([b[3],b[4]],[b[1],b[2]]);return sum+Math.abs(size[0]*size[1])*Math.ceil(b[5]/3)*16000/1e8;},0):0;
  const reason=crossing?'跨湾海底盾构':sea?'跨海 / 水域':mountain?'山体走廊':dense?'密集建筑地基':central?'城区道路走廊':'外围低密度走廊';
- return {...c,method,automatic,reason,hits,demolition,cost:c.length/1000*(crossing&&method==='tunnel'?12:METHODS[method].rate)+demolition};
+ return {...c,method,automatic,reason,hits,demolition,cost:c.length/1000*(crossing&&method==='tunnel'?12:METHODS[method].rate)*(line.formation==='IC'?1.25:1)+demolition};
 }
 export function area(p:Point[]){if(p.length<3)return 0;const q=p.map(v=>local(v,p[0]));return Math.abs(q.reduce((sum,v,i)=>{const n=q[(i+1)%q.length];return sum+v[0]*n[1]-n[0]*v[1];},0)/2);}
 export const depotCapacity=(p:Point[])=>Math.max(0,Math.floor(area(p)/2200+1e-7));
@@ -140,16 +150,16 @@ export function paidTransfers(bp:Blueprint){
  for(const passage of bp.passages){
   if(passage.kind!=='transfer'||!passage.to)continue;
   const length=pathLength(passage.points),key=transferKey(passage.from,passage.to);
-  if(length<=600&&length<(links.get(key)?.length??Infinity))links.set(key,{length,points:passage.points});
+  if((length<=600||passage.atrium===true)&&length<(links.get(key)?.length??Infinity))links.set(key,{length,points:passage.points});
  }
  return links;
 }
 export const transferKey=(a:string,b:string)=>JSON.stringify(a<b?[a,b]:[b,a]);
 export function transferStatus(b:Blueprint,s:Station){
  const line=b.lines.find(l=>l.stations.some(x=>x.id===s.id));
- const peers=b.lines.filter(l=>l!==line).flatMap(l=>l.stations.map(v=>({...v,lineId:l.id})))
-  .filter(p=>p.id!==s.id&&distance(s.position,p.position)<900);
  const paid=paidTransfers(b);
+ const peers=b.lines.filter(l=>l!==line).flatMap(l=>l.stations.map(v=>({...v,lineId:l.id})))
+  .filter(p=>p.id!==s.id&&(distance(s.position,p.position)<900||paid.has(transferKey(s.id,p.id))));
  return peers.map(p=>{
   const key=transferKey(s.id,p.id),link=paid.get(key);
   const tooLong=!link&&b.passages.some(c=>c.kind==='transfer'&&c.to&&transferKey(c.from,c.to)===key);
@@ -178,7 +188,7 @@ export function validateBlueprint(value:unknown):Blueprint{
  if(closed&&l.extension||l.segments.length!==Math.max(0,l.stations.length-1)+(closed?1:0))throw Error('区间数量与车站不一致');
  l.segments.forEach((s,i)=>{id(s.id);pt(s.control);if(!validBasis(s.civilCost)||s.from!==l.stations[i].id||s.to!==l.stations[(i+1)%l.stations.length].id||!['auto',...Object.keys(METHODS)].includes(s.method))throw Error('区间引用或敷设方式无效');});}
  if(b.anchors!==undefined&&!Array.isArray(b.anchors))throw Error('既有站锚点无效');for(const s of b.anchors||[]){id(s.id);stationIds.add(s.id);pt(s.position);if(typeof s.name!=='string'||!Number.isFinite(s.angle)||!Number.isFinite(s.platform)||s.platform<60||s.platform>400||!validBasis(s.civilCost)||!Object.hasOwn(TRACKS,s.trackwork)||!Array.isArray(s.exits)||s.exits.length!==4)throw Error('既有站锚点无效');s.exits.forEach(pt);}
- for(const p of b.passages){id(p.id);if(!stationIds.has(p.from)||!['entrance','transfer'].includes(p.kind)||!Array.isArray(p.points)||p.points.length<2||p.points.length>100||p.kind==='transfer'&&(!p.to||!stationIds.has(p.to)||p.from===p.to))throw Error('通道引用无效');p.points.forEach(pt);const start=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.from)!;if(distance(start.position,p.points[0])>300)throw Error('通道起点偏离站体');if(p.to){const end=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.to)!;if(distance(end.position,p.points.at(-1)!)>5)throw Error('换乘通道终点未接入站体');}}
+ for(const p of b.passages){id(p.id);if(!stationIds.has(p.from)||!['entrance','transfer'].includes(p.kind)||!Array.isArray(p.points)||p.points.length<2||p.points.length>100||p.atrium!==undefined&&(p.atrium!==true||p.kind!=='transfer')||p.kind==='transfer'&&(!p.to||!stationIds.has(p.to)||p.from===p.to))throw Error('通道引用无效');p.points.forEach(pt);const start=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.from)!;if(distance(start.position,p.points[0])>300)throw Error('通道起点偏离站体');if(p.to){const end=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.to)!;if(distance(end.position,p.points.at(-1)!)>5)throw Error('换乘通道终点未接入站体');}}
  for(const d of b.depots){id(d.id);if(typeof d.name!=='string'||!Array.isArray(d.polygon)||d.polygon.length<3||d.polygon.length>100)throw Error('车辆段多边形无效');d.polygon.forEach(pt);if(area(d.polygon)<100)throw Error('车辆段面积过小');if(d.connection){if(!stationIds.has(d.connection.stationId))throw Error('车辆段接轨引用无效');pt(d.connection.point);}}
  return structuredClone(b);
 }

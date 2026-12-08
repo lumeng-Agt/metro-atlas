@@ -130,6 +130,7 @@ export interface MandateWorld {
   network: Blueprint;
   mandates?: MandateProgress;
   schedules?: Schedule[];
+  hubs?: string[];
 }
 
 export function currentMandate(world: MandateWorld) {
@@ -201,7 +202,7 @@ export function finaleGrade(gold:number,monthlyNet:number){
 
 export function rateMandate(world:MandateWorld,history:HistoryData,m:HistoricalMandate,
  queues:Record<string,number>={},inactive?:ReadonlySet<string>){
- const {minutes,paid,stationIds}=assessMandateTravel(world.network,m.id,mandateTargets(history,m),world.schedules,inactive,m.id==='next');
+ const {minutes,paid,stationIds}=assessMandateTravel(world.network,m.id,mandateTargets(history,m),world.schedules,inactive,m.id==='next',world.hubs);
  const targets=[m.targetMinutes,...m.secondaryMinutes];
  const onTarget=minutes.every((value,i)=>value<=targets[i]);
  const clear=stationIds.every(id=>(queues[id]||0)<750);

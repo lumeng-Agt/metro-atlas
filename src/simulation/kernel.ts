@@ -1,3 +1,4 @@
+import {atriumGroups,transferSeconds} from '../interchanges';
 import {HOTSPOTS} from '../cityData';
 import {cityPulse,inPulseZone,pulseStation,type CityPulse,type PulseObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,Station,Line,EngineeringData,Method} from '../types';
@@ -100,6 +101,7 @@ interface Train {id:number;line:number;route:number[];cursor:number;progress:num
 export class Simulation {
  dailyRailBase=0;dailyGeneratedBase=0;
  private departures:number[]=[];
+ private platformLimits:number[];
  private lineAccounts:LineAccountSample[]=[];
  private yBranches=new Map<number,number>();
  private yConnections=new Map<number,number>();
@@ -108,7 +110,7 @@ export class Simulation {
  private yOutOfFork=new Map<number,number>();
  arrivalEvents:NonNullable<Snapshot['arrivals']>=[];
  stationBoardings=new Map<string,number>();maxTransferQueue=0;fareDemand=0;fareRevenue=0;energyYuan=0;time=7*3600;generated=0;arrived=0;ground=0;railChosen=0;sequence=0;trainSeq=0;stations:Station[]=[];stationLines:number[]=[];edges:Edge[]=[];offsets=new Uint32Array();targets=new Uint32Array();edgeIds=new Uint32Array();weights=new Float64Array();pops:Pop[]=[];groups:Group[]=[];trains:Train[]=[];schedules:Schedule[]=[];queues:number[][]=[];nextDepart:number[]=[];slots:number[]=[];coverageIds:string[]=[];buildingCoverage=0;populationCoverage=0;peakLoads:number[]=[];errors:string[]=[];sectionFlow:Float64Array;odFlow=new Map<number,number>();roadDistances=new Map<string,number>();
- constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1){
+ constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1,hubs?:readonly string[]){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
   this.schedules=bp.lines.map(l=>lineSchedule(l,schedules));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i],this.schedules));
   this.lineAccounts=bp.lines.map(emptyLineAccount);
@@ -120,15 +122,16 @@ export class Simulation {
    add({a:index.get(s.from)!,b:index.get(s.to)!,seconds:runningTime(c.length,c.speed)+25,length:c.length,line:i,
     points:c.points,limit:c.speed/3.6,paid:true,designSpeed:c.speed,exposed:method==='elevated'||method==='surface',segmentId:s.id});
   }));
-  const transferLinks=paidTransfers(bp);
+  const transferLinks=paidTransfers(bp),atria=atriumGroups(bp,hubs,transferLinks);
+  this.platformLimits=this.stations.map(station=>station.platform*2*(atria.has(station.id)?1.6:1));
   for(let a=0;a<this.stations.length;a++)for(let b=a+1;b<this.stations.length;b++){
    if(this.stationLines[a]===this.stationLines[b])continue;
    const from=this.stations[a],to=this.stations[b],gap=distance(from.position,to.position);
-   if(gap>900)continue;
    const link=transferLinks.get(transferKey(from.id,to.id)),paid=!!link;
+   if(gap>900&&!link)continue;
    const length=link?.length??gap*1.35+120;
    const points=link?(distance(from.position,link.points[0])<=distance(to.position,link.points[0])?link.points:[...link.points].reverse()):[from.position,to.position];
-   add({a,b,seconds:length/1.25+(paid?30:180),length,line:-1,points,limit:1.25,paid});
+   add({a,b,seconds:transferSeconds(length,from.id,to.id,paid,atria),length,line:-1,points,limit:1.25,paid});
   }
   bp.lines.forEach((l,i)=>{
    const cfg=this.schedules[i],service=cfg.yService;
@@ -443,7 +446,7 @@ export class Simulation {
   const branch=this.yConnections.has(i)&&pair%(s.yService!.ratio+1)===s.yService!.ratio;
   const route=this.trainRoute(i,short,departure%2===1,branch),circulating=!short&&isLoop(line);
   if(!route.length)return;
-  const train:Train={id:++this.trainSeq,line:i,route,cursor:0,progress:0,velocity:0,dwell:25,passengers:[],capacity:trainCapacity(line.formation,s.cars),delay:0,express:!branch&&s.express&&departure%3===0,departed:this.time,circulating};const waiting=this.queues[this.edges[route[0]].a].reduce((n,id)=>n+(this.groups.find(g=>g.id===id)?.n||0),0);train.dwell=dwellTime(waiting,this.stations[this.edges[route[0]].a].platform*2);train.delay=Math.max(0,train.dwell-25);this.trains.push(train);this.board(train);}
+  const train:Train={id:++this.trainSeq,line:i,route,cursor:0,progress:0,velocity:0,dwell:25,passengers:[],capacity:trainCapacity(line.formation,s.cars),delay:0,express:!branch&&s.express&&departure%3===0,departed:this.time,circulating};const waiting=this.queues[this.edges[route[0]].a].reduce((n,id)=>n+(this.groups.find(g=>g.id===id)?.n||0),0);train.dwell=dwellTime(waiting,this.platformLimits[this.edges[route[0]].a]);train.delay=Math.max(0,train.dwell-25);this.trains.push(train);this.board(train);}
  // Populate newly commissioned routes immediately, spaced along both directions.
  launchBasicService(lineIds:string[]){for(let i=0;i<this.bp.lines.length;i++){
  if(!lineIds.includes(this.bp.lines[i].id))continue;const cap=Math.min(6,this.slots[i],this.schedules[i].purchased),perDirection=Math.ceil(cap/2);
@@ -489,7 +492,7 @@ export class Simulation {
      this.arrivalEvents.push({station:id,people,fare:this.fareRevenue-priorFare,line:this.bp.lines[t.line].id,time:this.time});
      if(this.arrivalEvents.length>120)this.arrivalEvents.shift();
     }
-    if(t.cursor<t.route.length){const ne=this.edges[t.route[t.cursor]],queue=this.queues[ne.a].reduce((n,id)=>n+(groupMap.get(id)?.n||0),0),threshold=this.stations[ne.a].platform*2;const skip=canPass;t.dwell=skip?0:dwellTime(queue,threshold);t.delay+=Math.max(0,t.dwell-25);}
+    if(t.cursor<t.route.length){const ne=this.edges[t.route[t.cursor]],queue=this.queues[ne.a].reduce((n,id)=>n+(groupMap.get(id)?.n||0),0),threshold=this.platformLimits[ne.a];const skip=canPass;t.dwell=skip?0:dwellTime(queue,threshold);t.delay+=Math.max(0,t.dwell-25);}
    }
   }
   if(this.pulseObservation&&this.pulseStops.length){
@@ -533,7 +536,7 @@ export class Simulation {
   this.stations.forEach((s,i)=>{
    const count=this.queues[i].reduce((n,id)=>n+(people.get(id)?.n||0),0);
    stationQueues[s.id]=count;
-   queues.set([...s.position,count,s.platform*2],i*4);
+   queues.set([...s.position,count,this.platformLimits[i]],i*4);
    const line=this.stationLines[i];
    if(count>bottlenecks[line].waiting)bottlenecks[line]={id:s.id,name:s.name,waiting:count};
    if(count>=DIAGNOSTIC_QUEUE){

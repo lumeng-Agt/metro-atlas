@@ -5,7 +5,7 @@ export type Trackwork='none'|'single'|'double'|'turnback'|'passing'|'link';
 export interface Station {id:string;name:string;position:Point;angle:number;trackwork:Trackwork;platform:number;civilCost?:number;exits:Point[]}
 export interface Segment {id:string;from:string;to:string;control:Point;method:Method;civilCost?:number}
 export interface Line {extension?:{lineId:string;stationId:string;prepend:boolean};id:string;name:string;color:string;formation:Formation;stations:Station[];segments:Segment[]}
-export interface Passage {id:string;from:string;to?:string;kind:'entrance'|'transfer';points:Point[]}
+export interface Passage {id:string;from:string;to?:string;kind:'entrance'|'transfer';points:Point[];atrium?:true}
 export interface Depot {id:string;name:string;polygon:Point[];connection?:{stationId:string;point:Point}}
 export interface Blueprint {anchors?:Station[];version:1;lines:Line[];passages:Passage[];depots:Depot[]}
 export interface HistoryStation {id:string;name:string;position:Point;explanation?:string;contextSource?:string;reasonStatus?:string;originalSelectionReasonVerified?:boolean}

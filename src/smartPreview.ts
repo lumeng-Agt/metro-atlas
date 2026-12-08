@@ -1,6 +1,6 @@
 import {referenceStation} from './campaign/reference';
 import type {Blueprint,Formation,Line,Method,Point,Segment,Station} from './types';
-import {distance,local,nearbyBuildings,snapRoad,stationBoundary,makeStation,defaultExits,midpoint,evaluateSegment,isLoop,bayTunnel,qianhaiTunnel,trackBoundary} from './engine';
+import {distance,local,nearbyBuildings,snapRoad,stationBoundary,makeStation,defaultExits,midpoint,evaluateSegment,isLoop,bayTunnel,qianhaiTunnel,trackBoundary,belowIcGap,IC_SPACING_HINT} from './engine';
 import {magneticStation} from './intuitive';
 import {HOTSPOTS} from './cityData';
 import {areaAt,stationName,nearbyCrossing} from './places';
@@ -15,7 +15,7 @@ export function stationPreview(network:Blueprint,p:Point,active:Line|undefined,f
  const position:Point=closing?first!.position:target?[...target.position]:reference&&!stationBoundary(reference.position)?reference.position:road.point;
  const angle=target?.angle??road.angle;
  const last=active?.stations.at(-1);
- let reason=rawReason||stationBoundary(position)||(closed?'环线已合龙，可建成通车或撤回合龙':last&&distance(last.position,position)<350?'📏 离上一站太近啦，再往外拉一点':'');
+ let reason=rawReason||stationBoundary(position)||(closed?'环线已合龙，可建成通车或撤回合龙':last?(formation==='IC'?(belowIcGap(last.position,position)?IC_SPACING_HINT:''):distance(last.position,position)<350?'📏 离上一站太近啦，再往外拉一点':''):'');
  const buildings=nearbyBuildings(position,WALK_RADIUS).filter(b=>distance(position,[(b[1]+b[3])/2,(b[2]+b[4])/2])<=WALK_RADIUS);
  const residents=buildings.reduce((n,b)=>{const size=local([b[3],b[4]],[b[1],b[2]]);return n+Math.abs(size[0]*size[1])*Math.max(1,b[5]/3)/38;},0);
  const hotspot=HOTSPOTS.filter(h=>h.year<=year).reduce((n,h)=>n+h.heat*.3*Math.max(0,1-distance(h.position,position)/1200),0);
@@ -28,7 +28,7 @@ export function stationPreview(network:Blueprint,p:Point,active:Line|undefined,f
  if(last&&active&&!closed){
   const crossing=qianhaiTunnel(last.position,position);
   segment={id:'hover',from:last.id,to:station.id,control:crossing?midpoint(last.position,position):segmentControl(last.position,position),method:crossing&&method==='auto'?'tunnel':method};
-  const line={...active,stations:closing?active.stations:[...active.stations,station],segments:[...active.segments,segment]};
+  const line={...active,formation,stations:closing?active.stations:[...active.stations,station],segments:[...active.segments,segment]};
   const v=evaluateSegment(line,segment);
   if(method==='auto'&&bayTunnel(v.points))segment.method='tunnel';
   if(strict&&!reason)reason=trackBoundary(v.points,segment.method);

@@ -1,9 +1,9 @@
 import {ALL_MANDATES,nextMandateMonth,updateMandates} from './mandates';
 import {create} from 'zustand';
 import {useStore} from '../store';
-import {useOperations,estimatedDailyNet,estimatedDailyAccounts} from '../simulation/client';
+import {useOperations,estimatedDailyNet,estimatedDailyAccounts,currentSnapshotBlueprint} from '../simulation/client';
 import {blank} from '../engine';
-import {infillStation,newCampaign,newAtlasCampaign,validateNewRail,validateSave,combine,adopt,advance,addTod,book,applyImmediateEdit,completeProject,beginOpening,OPENING_MS,fundOpening,issueBond,buildStandardDepot,type Campaign} from './model';
+import {infillStation,newCampaign,newAtlasCampaign,validateNewRail,validateSave,combine,adopt,advance,addTod,book,applyImmediateEdit,completeProject,beginOpening,OPENING_MS,fundOpening,issueBond,repayBond,advanceCampaignTime,buildStandardDepot,type Campaign} from './model';
 import type {HistoryData,Blueprint,Point} from '../types';
 import {trainPrice,type TodTier} from '../simulation/types';
 let atlasHistory:HistoryData|null=null;
@@ -26,7 +26,7 @@ export function settleMandateTraffic(traffic:Record<string,number>,inactive:Read
 }
 export const hasDraftContent=(draft:Blueprint)=>!!(draft.lines.length||draft.passages.length||draft.depots.length);
 
-interface State {finaleOpen:boolean;copyAtoB:()=>boolean;clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:()=>void;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
+interface State {finaleOpen:boolean;copyAtoB:()=>boolean;clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:()=>void;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;advanceTime:(months:1|12)=>string;repayBond:(amount:number)=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
 let loading=false;
 function display(c:Campaign,planning=true,resetClock=false){loading=true;if(resetClock)useCampaign.setState({clockProgress:c.clockProgress||0});useStore.setState({blueprint:planning?c.drafts[c.active]:c.network,year:c.year,selection:null,activeLine:null,past:[],future:[],tool:'select',depotLine:null,depotDraft:[],ghost:false,xray:false});useOperations.setState({enabled:true,schedules:JSON.stringify(c.schedules)===JSON.stringify(useOperations.getState().schedules)?useOperations.getState().schedules:c.schedules,speed:useOperations.getState().speed,followMode:false});loading=false;}
 export const useCampaign=create<State>((set,get)=>({finaleOpen:false,clockProgress:0,opening:null,fundOpening:()=>get().mutate(fundOpening),game:null,menu:true,panel:'none',planning:true,error:'',set:p=>set(p),start:(h,y,sandbox=false,asOf)=>{clearTimeout(openingTimer);set({opening:null});const c=atlasHistory?newAtlasCampaign(h,y,sandbox,asOf):newCampaign(h,y),planning=!atlasHistory&&y===1998;display(c,planning,true);useOperations.setState({speed:1,layer:'none',panel:false,isoPoint:null,iso:[],bands:[],followMode:false,cameraFollow:false});set({game:c,menu:false,panel:'none',planning,error:'',finaleOpen:false});window.dispatchEvent?.(new Event('sz-city-start'));window.__SZ_MAP?.easeTo({center:y===1998?[114.087,22.542]:[114.04,22.61],zoom:y===1998?12.6:11.1,pitch:atlasHistory?38:48,bearing:-18,padding:{left:0,right:0,top:0,bottom:0},duration:800});},switchBranch:id=>{
@@ -63,7 +63,7 @@ export const useCampaign=create<State>((set,get)=>({finaleOpen:false,clockProgre
  const {station,cost,transfers}=result;
  useStore.setState({...(!get().planning&&{past:[],future:[]}),selection:{kind:'station',id:station.id},
   notice:'✓ '+station.name+'已投入运营 · ¥'+cost.toFixed(2)+' 亿'+(transfers?' · 接通 '+transfers+' 条付费区通道':'')});
- },restore:v=>{const c=validateSave(v);clearTimeout(openingTimer);set({opening:null});c.operatingHour=0;const pending=c.projects.some(p=>p.openingAt!==undefined&&p.elapsed<p.months);const planning=atlasHistory?(c.drafts[c.active].lines.some(l=>l.stations.length>0)&&!pending):!pending;display(c,planning,true);if(planning&&atlasHistory)useStore.setState({activeLine:draftLine(c.drafts[c.active])?.id||null,tool:'build'});set({game:c,menu:false,planning,error:'',finaleOpen:false});window.dispatchEvent?.(new Event('sz-city-start'));resumeOpening();},adopt:id=>{if(get().opening)return;get().mutate(c=>{if(atlasHistory)validateNewRail(c.drafts[id]);beginOpening(c,c.drafts[id]);c.guideDismissed=true;});if(get().error)return;const c=get().game!;display(c,false);set({planning:false});resumeOpening();},fastForward:()=>{
+ },restore:v=>{const c=validateSave(v);clearTimeout(openingTimer);set({opening:null});c.operatingHour=0;const pending=c.projects.some(p=>p.openingAt!==undefined&&p.elapsed<p.months);const planning=atlasHistory?(c.drafts[c.active].lines.some(l=>l.stations.length>0)&&!pending):!pending;display(c,planning,true);if(planning&&atlasHistory)useStore.setState({activeLine:draftLine(c.drafts[c.active])?.id||null,tool:'build'});set({game:c,menu:false,planning,error:'',finaleOpen:false});window.dispatchEvent?.(new Event('sz-city-start'));resumeOpening();},adopt:id=>{if(get().opening)return;get().mutate(c=>{if(atlasHistory)validateNewRail(c.drafts[id],c.year,c.infinite);beginOpening(c,c.drafts[id]);c.guideDismissed=true;});if(get().error)return;const c=get().game!;display(c,false);set({planning:false});resumeOpening();},fastForward:()=>{
  const c=get().game,target=c?nextMandateMonth(c,ALL_MANDATES):undefined;if(!c||target===undefined)return;
  const ops=useOperations.getState(),accounts=estimatedDailyAccounts(),traffic=ops.snapshot?.stationTraffic||{};
  get().mutate(world=>{
@@ -73,9 +73,23 @@ export const useCampaign=create<State>((set,get)=>({finaleOpen:false,clockProgre
   if(atlasHistory){updateMandates(world,atlasHistory,(label,amount)=>book(world,'融资',label,amount));if(world.mandates)world.mandates.focus=Object.keys(world.mandates.granted).at(-1);}
  });
  set({clockProgress:0});useStore.setState({year:get().game!.year});
- },advance:dailyNet=>{get().mutate(c=>{advance(c,dailyNet??estimatedDailyNet(),useOperations.getState().snapshot?.stationTraffic||{},dailyNet===undefined?estimatedDailyAccounts():undefined);if(atlasHistory)updateMandates(c,atlasHistory,(label,amount)=>book(c,'融资',label,amount));});
+ },advanceTime:months=>{
+ const previous=get().game;
+ if(!previous)return '';
+ const snapshot=currentSnapshotBlueprint===previous.network?useOperations.getState().snapshot:null;
+ const accounts=estimatedDailyAccounts();
+ let result:ReturnType<typeof advanceCampaignTime>|undefined;
+ get().mutate(world=>{result=advanceCampaignTime(world,months,atlasHistory,accounts,snapshot);});
+ if(!result)return get().error;
+ const {notice,paused,finale}=result;
+ set({clockProgress:0,...(finale&&{finaleOpen:true})});
+ if(paused)useOperations.getState().set({speed:0});
+ useStore.setState({year:get().game!.year});
+ if(finale)try{saveSlot('自动保存');}catch{set({error:'自动保存失败，请导出存档'});}
+ return notice;
+ },repayBond:amount=>get().mutate(c=>repayBond(c,amount)),advance:dailyNet=>{get().mutate(c=>{advance(c,dailyNet??estimatedDailyNet(),useOperations.getState().snapshot?.stationTraffic||{},dailyNet===undefined?estimatedDailyAccounts():undefined);if(atlasHistory)updateMandates(c,atlasHistory,(label,amount)=>book(c,'融资',label,amount));});
  if(atlasHistory&&useStore.getState().year!==get().game!.year)useStore.setState({year:get().game!.year});const c=get().game!;if(!get().planning){loading=true;if(useStore.getState().blueprint!==c.network)useStore.setState({blueprint:c.network});loading=false;}},tod:(id,tier)=>get().mutate(c=>addTod(c,id,tier)),standardDepot:id=>get().mutate(c=>buildStandardDepot(c,id)),complete:id=>{get().mutate(c=>completeProject(c,id));if(!get().planning){loading=true;useStore.setState({blueprint:get().game!.network});loading=false;}},bond:(amount=100)=>get().mutate(c=>issueBond(c,amount))}));
-useStore.subscribe((s,p)=>{const g=useCampaign.getState();if(!loading&&g.game&&s.blueprint!==p.blueprint){if(g.planning)g.mutate(c=>{c.drafts[c.active]=s.blueprint;});else{let paid=0;g.mutate(c=>{if(atlasHistory){const changed={...s.blueprint,lines:s.blueprint.lines.filter(l=>{const old=p.blueprint.lines.find(v=>v.id===l.id);return !old||JSON.stringify(l.segments)!==JSON.stringify(old.segments);})};validateNewRail(changed);}paid=applyImmediateEdit(c,s.blueprint,p.blueprint);});loading=true;useStore.setState({blueprint:useCampaign.getState().game!.network,notice:useCampaign.getState().error||('✓ 已即时更新运营线网'+(paid?' · 扣款 ¥'+paid.toFixed(2)+' 亿':''))});loading=false;}}});
+useStore.subscribe((s,p)=>{const g=useCampaign.getState();if(!loading&&g.game&&s.blueprint!==p.blueprint){if(g.planning)g.mutate(c=>{c.drafts[c.active]=s.blueprint;});else{let paid=0;g.mutate(c=>{if(atlasHistory){const changed={...s.blueprint,lines:s.blueprint.lines.filter(l=>{const old=p.blueprint.lines.find(v=>v.id===l.id);return !old||JSON.stringify(l.segments)!==JSON.stringify(old.segments);})};validateNewRail(changed,c.year,c.infinite);}paid=applyImmediateEdit(c,s.blueprint,p.blueprint);});loading=true;useStore.setState({blueprint:useCampaign.getState().game!.network,notice:useCampaign.getState().error||('✓ 已即时更新运营线网'+(paid?' · 扣款 ¥'+paid.toFixed(2)+' 亿':''))});loading=false;}}});
 function draftLine(blueprint:Blueprint, activeId?:string|null) {
  const active=blueprint.lines.find(line=>line.id===activeId);
  return active?.stations.length?active:blueprint.lines.filter(line=>line.stations.length>0).at(-1)||active||blueprint.lines.at(-1);
@@ -111,7 +125,7 @@ export const blankDraft=blank;
 window.__SZ_CAMPAIGN={state:useCampaign.getState,start:(h,y,sandbox,asOf)=>useCampaign.getState().start(h,y,sandbox,asOf),fastForward:()=>useCampaign.getState().fastForward(),importDraft,showNetwork,saveSlot,loadSlot};
 declare global {interface Window {__SZ_CAMPAIGN: {state:typeof useCampaign.getState;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;importDraft:typeof importDraft;showNetwork:typeof showNetwork;saveSlot:typeof saveSlot;loadSlot:typeof loadSlot}}}
 
-setTimeout(()=>useOperations.subscribe((s,p)=>{if(loading||s.schedules===p.schedules)return;const g=useCampaign.getState();if(!g.game)return;const purchase=s.schedules.reduce((n,v)=>n+Math.max(0,v.purchased-(p.schedules.find(x=>x.lineId===v.lineId)?.purchased??6))*trainPrice(v.cars),0);if(purchase){if(!g.game.infinite&&g.game.cash<purchase){loading=true;useOperations.setState({schedules:p.schedules});loading=false;g.set({error:'购车资金不足，请发行城建债券'});}else g.mutate(c=>{book(c,'CAPEX','购置新列车',-purchase);c.schedules=s.schedules;});}else g.mutate(c=>{c.schedules=s.schedules;});}));
+setTimeout(()=>useOperations.subscribe((s,p)=>{if(loading||s.schedules===p.schedules)return;const g=useCampaign.getState();if(!g.game)return;const purchase=s.schedules.reduce((n,v)=>n+Math.max(0,v.purchased-(p.schedules.find(x=>x.lineId===v.lineId)?.purchased??6))*trainPrice(v.cars,g.game?.network.lines.find(l=>l.id===v.lineId)?.formation),0);if(purchase){if(!g.game.infinite&&g.game.cash<purchase){loading=true;useOperations.setState({schedules:p.schedules});loading=false;g.set({error:'购车资金不足，请发行城建债券'});}else g.mutate(c=>{book(c,'CAPEX','购置新列车',-purchase);c.schedules=s.schedules;});}else g.mutate(c=>{c.schedules=s.schedules;});}));
 
 useCampaign.subscribe((s,p)=>{if(!loading&&s.game&&s.game.network!==p.game?.network&&!s.planning){loading=true;useStore.setState({blueprint:s.game.network});loading=false;}});
 

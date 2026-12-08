@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
+import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE} from '../interchanges';
 import {distance,transferStatus,TRACKS,depotCapacity,isLoop} from '../engine';
 import {lineStorageSlots,throughJunction,scheduledExpressStop,yJunctions} from '../simulation/kernel';
 import {congestionCause} from '../simulation/diagnostics';
@@ -8,7 +9,7 @@ import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine} from './model';
+import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine,upgradeHub} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
@@ -36,7 +37,7 @@ export function FareSettings({value,apply}:{value:FarePolicy;apply:(patch:Partia
   </select></label>
   <label>{value.fareMode==='flat'?'单次票价':'起步价'}
    <select aria-label={value.fareMode==='flat'?'单次票价':'起步价'} value={value.fare} onChange={e=>apply({fare:+e.target.value})}>
-    {(![2,3,4].includes(value.fare)?[value.fare,2,3,4]:[2,3,4]).map(price=><option key={price} value={price}>¥{price}</option>)}
+    {(![2,3,4,5].includes(value.fare)?[value.fare,2,3,4,5]:[2,3,4,5]).map(price=><option key={price} value={price}>¥{price}</option>)}
    </select>
   </label>
   <label>里程单价<select aria-label="里程单价" disabled={value.fareMode==='flat'} value={value.perKm} onChange={e=>apply({perKm:+e.target.value})}>
@@ -87,9 +88,9 @@ function ExpressControls({line,cfg,station,patch}:{line:Line;cfg:Schedule;statio
  </>;
 }
 
-function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice}:{
+function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice,hubAction}:{
  line:Line;cfg:Schedule;stats:LineStats;diagnostic:StationDiagnostic;peer?:Station;connect:(peer:Station)=>void;
- patch:(value:Partial<Schedule>)=>void;onNotice:(message:string)=>void;
+ patch:(value:Partial<Schedule>)=>void;onNotice:(message:string)=>void;hubAction?:{label:string;apply:()=>void};
 }){
  const projects=useCampaign(g=>g.game!.projects);
  const opening=useCampaign(g=>g.opening);
@@ -100,7 +101,7 @@ function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice
  const target=cfg.cars<6?6:8;
  const expansion=expansionQuote(line,cfg,target,projects);
  const depot={label:'配建标准车辆段 · ¥6.0 亿',apply:()=>useCampaign.getState().standardDepot(line.id)};
- const buy={label:'增购 1 列 · ¥'+trainPrice(cfg.cars).toFixed(2)+' 亿',apply:()=>patch({purchased:cfg.purchased+1})};
+ const buy={label:'增购 1 列 · ¥'+trainPrice(cfg.cars,line.formation).toFixed(2)+' 亿',apply:()=>patch({purchased:cfg.purchased+1})};
  const tighten={label:'高峰加密至 '+peak+' 秒',apply:()=>patch({peak})};
  const upgrade={label:(target===6?'四改六':'六改八')+'扩编 · ¥'+expansion.total.toFixed(2)+' 亿',apply:()=>{
   useCampaign.getState().dispatch(c=>expandLine(c,line.id,target));
@@ -121,7 +122,7 @@ function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice
     <b>{(destination.share*100).toFixed(0)}%</b>
    </li>)}</ul>
   </div>
-  {choices.filter(choice=>choice!==null).slice(0,2).map(choice=><button className="atlas-list-button" key={choice.label}
+  {[hubAction,...choices].filter(choice=>!!choice).slice(0,2).map(choice=><button className="atlas-list-button" key={choice.label}
    disabled={!!opening} onClick={choice.apply}>{choice.label}</button>)}
  </details>;
 }
@@ -233,6 +234,17 @@ export function AtlasDispatch({line,station,section,onNotice,onClose}:{
   const depots=game.network.depots.filter(d=>line.stations.some(s=>s.id===d.connection?.stationId));
   const peers=station?transferStatus(game.network,station).filter(peer=>distance(station.position,peer.station.position)<=500):[];
   const diagnostic=station&&snapshot?.stationDiagnostics?.[station.id];
+  const hub=useMemo(()=>station?{
+   lines:hubCluster(game.network,station.id).lineCount,
+   built:atriumGroups(game.network,game.hubs).has(station.id),
+  }:null,[game.network,game.hubs,station?.id]);
+  const hubAction=station&&hub&&hub.lines>=3&&!hub.built?{
+   label:'扩建综合换乘中庭 · ¥'+HUB_UPGRADE_PRICE.toFixed(2)+' 亿',
+   apply:()=>{
+    useCampaign.getState().dispatch(c=>upgradeHub(c,station.id));
+    if(!useCampaign.getState().error)onNotice(station.name+' · 综合换乘中庭已启用');
+   },
+  }:undefined;
   const middle=station&&!isLoop(line)&&line.stations.slice(1,-1).some(s=>s.id===station.id);
   const connect=(peer:Station)=>{
    if(!station)return;
@@ -243,16 +255,20 @@ export function AtlasDispatch({line,station,section,onNotice,onClose}:{
   return <aside className="atlas-card atlas-dispatch" data-testid="dispatch-card" data-atlas-chrome>
     <header><span className="atlas-line" style={{color:line.color}}><TrainFront size={16}/>{line.name}</span><button aria-label="关闭调车" onClick={onClose}><X size={16}/></button></header>
     {section||<h2>{station?.name||'线路调度'}</h2>}
-    <div className="dispatch-metrics"><b>{waiting.toLocaleString()} 人候车</b></div>
+    <div className="dispatch-metrics"><b>{waiting.toLocaleString()} 人候车</b>
+     {hub&&hub.lines>=3&&<small>{hub.lines} 线枢纽{hub.built?' · 中庭已启用':''}</small>}
+    </div>
+    {hubAction&&!(diagnostic&&stats)&&<button className="atlas-list-button" disabled={!!useCampaign.getState().opening}
+     onClick={hubAction.apply}>{hubAction.label}</button>}
     {diagnostic&&stats&&<CongestionAdvice line={line} cfg={cfg} stats={stats} diagnostic={diagnostic}
-     peer={peers.find(p=>!p.paid)?.station} connect={connect} patch={patch} onNotice={onNotice}/>}
+     peer={peers.find(p=>!p.paid)?.station} connect={connect} patch={patch} onNotice={onNotice} hubAction={hubAction}/>}
     <small className="dispatch-storage">运行 {stats?.trains||0} 列 / 配属 {cfg.purchased} 列 · 存车位上限 {lineStorageSlots(game.network,line)} 列</small>
     <label className="atlas-slider">高峰发车间隔 <output>{shown} 秒</output>
       <input aria-label="高峰发车间隔" type="range" min="30" max="480" step="15" value={shown}
         onChange={e=>setInterval(+e.target.value)} onPointerUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}
         onKeyUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}/>
     </label>
-    <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{trainPrice(cfg.cars).toFixed(2)} 亿</button></div>
+    <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{trainPrice(cfg.cars,line.formation).toFixed(2)} 亿</button></div>
     <RailWorks line={line} station={station} cfg={cfg} onNotice={onNotice}/>
     {middle&&<details className="atlas-targets dispatch-service">
      <summary>中间站拆分与支线</summary>
