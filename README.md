@@ -1,10 +1,17 @@
-# 造一座地铁：深圳 · v3.6.0
+# 造一座地铁：深圳 · v3.7.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.6.0/`，完整解压 `ShenzhenSubwayBuilder-v3.6.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.7.0/`，完整解压 `ShenzhenSubwayBuilder-v3.7.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.7.0 城市增长极、分期施工与运营提速
+
+- **七个增长极** · 2024–2030 年启用河套科创区、香蜜湖金融城、九龙山科技城、西丽高铁新城、坪山燕子湖、海洋新城和葵涌生物谷。建线时可查看未启用片区的规划标牌。
+- **分期动工与抢工立通** · 建线条给出每月进度款与全款造价。分期工程逐月付款，在建列表可查看进度、定位工地或一次结清。地图每条在建线路显示一个掘进前锋。主动推进时间遇到工程竣工会暂停。
+- **同台换乘与急弯改造** · 120 米内的异线运营站可花 ¥1.80 亿改造，站内换乘缩短为 10 秒，拥挤停站阈值提高 35%。急弯区间可在调车卡定位、单段改造或批量扩径，工程以深圳建设边界为约束。
+- **具名痛点走廊** · OD 透镜按起讫片区展示每日通勤需求，列表可定位前四条未覆盖走廊并进入修线，地图标出两个引导站区。
 
 ## v3.6.0 偿债、城际快线、换乘中庭与时间推进
 
@@ -61,10 +68,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v36
+npm run verify:v37
 ```
 
-[实机截图](docs/screenshots/v3.6/) · [Electron 离线验证报告](docs/screenshots/v3.6/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.7/) · [Electron 离线验证报告](docs/screenshots/v3.7/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 

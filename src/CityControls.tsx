@@ -4,6 +4,7 @@ import {Search,X} from 'lucide-react';
 import {searchPlaces,type Place} from './places';
 import {useStore} from './store';
 import {resumeConstruction,useCampaign} from './campaign/state';
+import {activePhasedProjects,projectInstallment,type Project} from './campaign/model';
 import {useOperations} from './simulation/client';
 import {lineSchedule,type LineStats} from './simulation/types';
 import {DIAGNOSTIC_QUEUE,rankLines,type LineOrder} from './simulation/diagnostics';
@@ -68,12 +69,32 @@ function NetworkCard({line,live,stats,onResume,onDispatch}:{
  </article>;
 }
 
-export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch}:{onResume?:()=>void;onDispatch?:(station:Station)=>void}){
+export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch,onProject,onNotice}:{onResume?:()=>void;onDispatch?:(station:Station)=>void;onProject?:(project:Project)=>void;onNotice?:(message:string)=>void}){
  const live=useCampaign(s=>s.game?.network.lines),drafts=useCampaign(s=>s.game?.drafts),bp=useStore(s=>s.blueprint),planning=useCampaign(s=>s.planning);
+ const city=useCampaign(s=>s.game),projects=city?activePhasedProjects(city):[];
  const sample=useOperations(s=>s.snapshot?.lines),[order,setOrder]=useState<LineOrder>('number');
  const stats=useMemo(()=>new Map(sample?.map(line=>[line.id,line])),[sample]);
  const draft=planning?bp:drafts?.[useCampaign.getState().game?.active||'A'];
  return <div className="network-list">
+  {!!projects.length&&<section className="atlas-projects" aria-label="在建盾构工程">
+   <h3>在建盾构工程 · {projects.length}</h3>
+   {projects.map(project=>{
+    const remaining=project.cost-project.paid,monthly=projectInstallment(project);
+    return <article key={project.id} className="line-card atlas-project" data-testid="phased-project">
+     <div><b>{project.name}</b><small>{project.elapsed}/{project.months} 月</small></div>
+     <progress aria-label={project.name+'工程进度'} max={project.months} value={project.elapsed}/>
+     <small>已付 ¥{project.paid.toFixed(1)} / {project.cost.toFixed(1)} 亿 · 月付 ¥{monthly.toFixed(1)} 亿</small>
+     {!city!.infinite&&city!.cash<monthly&&<small className="atlas-alert">待补款暂停</small>}
+     <div className="atlas-project-actions">
+      {onProject&&<button onClick={()=>onProject(project)}>定位工地 ↗</button>}
+      <button className="atlas-list-button" disabled={!city!.infinite&&city!.cash<remaining} onClick={()=>{
+       useCampaign.getState().complete(project.id);
+       if(!useCampaign.getState().error)onNotice?.(project.name+' · 已结清并通车');
+      }}>结清抢工通车 · ¥{remaining.toFixed(1)} 亿</button>
+     </div>
+    </article>;
+   })}
+  </section>}
   <h3>已通车运营线路 · {live?.length||0}</h3>
   {!!live?.length&&<label className="atlas-field">线网体检排序<select aria-label="线网体检排序" value={order} onChange={e=>setOrder(e.target.value as LineOrder)}>
    <option value="number">按线号</option><option value="peakLoad">峰值满载 ↓</option>

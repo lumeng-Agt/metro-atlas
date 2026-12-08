@@ -1,7 +1,7 @@
 import type {Point,Blueprint} from '../types';
 import {book,type Campaign} from './model';
 import {distance,pathLength} from '../engine';
-import {HOTSPOTS} from '../cityData';
+import {HOTSPOTS,ALL_HOTSPOTS} from '../cityData';
 export {HOTSPOTS} from '../cityData';
 export const covered=(bp:Blueprint,p:Point)=>bp.lines.some(l=>l.stations.length>1&&l.stations.some(s=>distance(s.position,p)<=800));
 export const OBJECTIVES=[
@@ -17,7 +17,7 @@ export const OBJECTIVES=[
 export interface ObjectiveProgress {claimed:string[];rail:number;share:number;lastReward:string}
 export const emptyProgress=():ObjectiveProgress=>({claimed:[],rail:0,share:0,lastReward:''});
 export function currentObjective(c:Campaign){return OBJECTIVES.find(o=>!c.objectives.claimed.includes(o.id));}
-export function targetComplete(c:Campaign,name:string,transfer=false){const h=HOTSPOTS.find(h=>h.name===name)!;if(!covered(c.network,h.position))return false;if(name==='皇岗口岸')return portConnected(c.network);if(!transfer)return true;
+export function targetComplete(c:Campaign,name:string,transfer=false){const h=ALL_HOTSPOTS.find(h=>h.name===name);if(!h||!covered(c.network,h.position))return false;if(name==='皇岗口岸')return portConnected(c.network);if(!transfer)return true;
  const lines=c.network.lines,near=new Set(lines.flatMap(l=>l.stations.filter(s=>distance(s.position,h.position)<=800&&(!['湖贝','红岭南'].includes(name)||s.name===name)).map(s=>s.id)));
  return c.network.passages.some(p=>p.kind==='transfer'&&pathLength(p.points)<=600&&near.has(p.from)&&near.has(p.to||'')&&lines.find(l=>l.stations.some(s=>s.id===p.from))?.id!==lines.find(l=>l.stations.some(s=>s.id===p.to))?.id);
 }

@@ -65,9 +65,28 @@
 .atlas-app .terminal-extend,.atlas-app .pitch-control{background:var(--atlas-paper);color:var(--atlas-ink);border:1px solid var(--atlas-edge)}
 .atlas-attribution{position:absolute;bottom:7px;right:12px;z-index:3;color:var(--atlas-ink);font-size:9px;padding:3px 7px;background:var(--atlas-paper);border-radius:5px}
 .atlas-drawer{position:absolute;z-index:25;right:13px;top:13px;bottom:13px;width:min(510px,calc(100% - 26px));display:flex;flex-direction:column;padding:18px}
-.atlas-finance-drawer{top:81px;right:20px;bottom:auto;width:min(300px,calc(100% - 40px));max-height:min(360px,calc(100% - 100px));padding:12px}
-.atlas-finance-drawer>header{flex-shrink:0}
-.atlas-finance-drawer .atlas-drawer-content{gap:7px;padding-top:8px}
+.atlas-network-drawer,.atlas-finance-drawer{top:81px;right:20px;bottom:auto;width:min(300px,calc(100% - 40px));max-height:min(360px,calc(100% - 100px));padding:12px}
+.atlas-network-drawer>header,.atlas-finance-drawer>header{flex-shrink:0}
+.atlas-network-drawer .atlas-drawer-content,.atlas-finance-drawer .atlas-drawer-content{gap:7px;padding-top:8px}
+.atlas-network-drawer .network-list{flex:none;overflow:visible;padding:0}
+.atlas-network-drawer .network-card-actions{flex-wrap:wrap}
+.atlas-network-drawer .network-list h3{margin:7px 0}
+.atlas-project{display:grid;gap:5px}
+.atlas-project>div:first-child,.atlas-project-actions{display:flex;justify-content:space-between;align-items:center;gap:3px}
+.atlas-app .atlas-project-actions button{font-size:10px;padding-inline:5px;min-height:27px}
+.atlas-app .atlas-live .atlas-project-pill{font-size:11px;gap:3px;padding-inline:4px}
+.atlas-build-payments{display:flex;align-items:center;gap:4px}
+.atlas-app .atlas-build-payments button{padding-inline:6px;font-size:11px}
+.atlas-od-panel{position:absolute;z-index:8;left:20px;top:79px;width:244px;padding:6px 8px;display:grid;gap:1px}
+.atlas-od-panel>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;border-top:1px solid var(--atlas-edge)}
+.atlas-app .atlas-od-panel button{font-size:11px;min-height:27px;line-height:1.2;padding:2px 5px}
+.atlas-app .atlas-od-panel .atlas-od-locate{display:grid;gap:0;justify-content:start;text-align:left;min-width:0;white-space:normal;line-height:1.2}
+.atlas-od-panel small{line-height:1.25}
+.atlas-app:has(.atlas-od-panel) .atlas-dispatch{width:274px;max-height:min(208px,calc(100vh - 201px))}
+.atlas-app:has(.atlas-od-panel) .atlas-lens-legend{display:none}
+.atlas-curve-alert{color:var(--atlas-copper)!important;font-weight:650}
+.dispatch-curves .atlas-actions{gap:3px;justify-content:space-between}
+.atlas-app .dispatch-curves .atlas-actions button{font-size:11px;min-height:27px;padding-inline:5px}
 .atlas-repayment{display:grid;gap:4px}
 .atlas-repayment .atlas-actions{gap:3px}
 .atlas-repayment button{padding-inline:5px;min-height:30px}

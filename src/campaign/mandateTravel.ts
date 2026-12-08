@@ -1,4 +1,4 @@
-import {atriumGroups,transferSeconds} from '../interchanges';
+import {atriumGroups,transferSeconds,crossPlatformSet} from '../interchanges';
 import {curve,distance,paidTransfers,transferKey,isLoop} from '../engine';
 import {scheduledExpressStop,runningTime,scheduleError,throughJunction,yJunction,yServiceStops} from '../simulation/kernel';
 import {lineSchedule,type Schedule} from '../simulation/types';
@@ -33,7 +33,7 @@ function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
  return {arcs,seconds:arcs.reduce((sum,arc)=>sum+arc.seconds,0)};
 }
 
-function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>,hubs?:readonly string[]):RailGraph{
+function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>,hubs?:readonly string[],crossPlatforms?:readonly string[]):RailGraph{
  const graph:RailGraph={stations:[],lines:[],edges:[],loops:[],paidJoints:new Map()};
  const yServices=bp.lines.flatMap(main=>{
   const cfg=lineSchedule(main,schedules),service=cfg.yService;
@@ -89,14 +89,14 @@ function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string
   graph.edges[end].push({to:fork,via:[fork],seconds:connector,endpointOnly:true});
   graph.paidJoints.set(fork,end);graph.paidJoints.set(end,fork);
  }
- const paidLinks=paidTransfers(bp),atria=atriumGroups(bp,hubs,paidLinks);
+ const paidLinks=paidTransfers(bp),atria=atriumGroups(bp,hubs,paidLinks),samePlatform=crossPlatformSet(bp,crossPlatforms);
  for(const [from,a] of graph.stations.entries())for(let to=from+1;to<graph.stations.length;to++){
   if(graph.lines[from]===graph.lines[to])continue;
   const b=graph.stations[to],gap=distance(a.position,b.position);
   const paidLength=paidLinks.get(transferKey(a.id,b.id))?.length,paid=paidLength!==undefined;
   if(gap>900&&!paid)continue;
   const length=paidLength??gap*1.35+120;
-  const seconds=transferSeconds(length,a.id,b.id,paid,atria);
+  const seconds=transferSeconds(length,a.id,b.id,paid,atria,samePlatform);
   graph.edges[from].push({to,via:[to],seconds,transfer:true,paid});
   graph.edges[to].push({to:from,via:[from],seconds,transfer:true,paid});
  }
@@ -177,13 +177,13 @@ function paidHub(graph:RailGraph,zone:Set<number>,used:Set<number>){
 interface CachedRoutes {graph:RailGraph;routes:Map<string,MandateJourney>}
 const cache=new WeakMap<Blueprint,Map<string,CachedRoutes>>();
 export function assessMandateTravel(bp:Blueprint,key:string,targets:HistoryStation[][],
- schedules:Schedule[]=[],inactive:ReadonlySet<string>=new Set(),ring=false,hubs?:readonly string[]):MandateJourney{
- const mode=JSON.stringify([schedules,[...inactive].sort(),hubs]);
+ schedules:Schedule[]=[],inactive:ReadonlySet<string>=new Set(),ring=false,hubs?:readonly string[],crossPlatforms?:readonly string[]):MandateJourney{
+ const mode=JSON.stringify([schedules,[...inactive].sort(),hubs,crossPlatforms]);
  let modes=cache.get(bp);
  if(!modes){modes=new Map();cache.set(bp,modes);}
  let cached=modes.get(mode);
  if(!cached){
-  cached={graph:makeGraph(bp,schedules,inactive,hubs),routes:new Map()};
+  cached={graph:makeGraph(bp,schedules,inactive,hubs,crossPlatforms),routes:new Map()};
   // A dispatch edit only needs the current service graph.
   modes.clear();modes.set(mode,cached);
  }

@@ -1,7 +1,7 @@
 import type {FeatureCollection,Geometry} from 'geojson';
 import type {HistoryData,Point} from './types';
 import {distance,local,offset,pointSegment} from './engine';
-import {HOTSPOTS} from './cityData';
+import {ALL_HOTSPOTS} from './cityData';
 
 export interface Place {name:string;position:Point;district:string;tier:1|2|3;initials?:string;kind?:string}
 // WGS84; station-backed names are refined against the bundled history archive.
@@ -36,10 +36,10 @@ export function setPlaces(history:HistoryData,geography?:FeatureCollection){
 export const allPlaces=()=>[...DISTRICTS,...LANDSCAPES,...AREAS,...micro];
 export const microPlaces=()=>micro;
 export function areaAt(p:Point){const near=AREAS.reduce((a,b)=>distance(p,a.position)<distance(p,b.position)?a:b);return {district:near.district,name:near.name,text:near.district+'·'+near.name};}
-export function stationName(p:Point,stations:{name:string;position:Point}[],road='',target?:string){
+export function stationName(p:Point,stations:{name:string;position:Point}[],road='',target?:string,year=2026){
  if(target)return target;
  const used=new Set(stations.map(s=>s.name)),available=(name:string)=>!used.has(name)&&!used.has(name+'站');
- const hot=HOTSPOTS.filter(h=>distance(h.position,p)<=450&&available(h.name)).sort((a,b)=>distance(a.position,p)-distance(b.position,p))[0];if(hot)return hot.name;
+ const hot=ALL_HOTSPOTS.filter(h=>h.year<=year&&distance(h.position,p)<=450&&available(h.name)).sort((a,b)=>distance(a.position,p)-distance(b.position,p))[0];if(hot)return hot.name;
  const place=[...AREAS,...micro].filter(v=>distance(v.position,p)<=600&&available(v.name)).sort((a,b)=>distance(a.position,p)-distance(b.position,p))[0];if(place)return place.name;
  const area=areaAt(p),base=road&&road!=='道路走廊'?road:area.name;if(available(base))return base;
  const combined=base===area.name?area.district+'·'+base:area.name+'·'+base;if(available(combined))return combined;

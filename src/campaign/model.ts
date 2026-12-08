@@ -3,11 +3,11 @@ import {isInsideShenzhenMainland} from '../shenzhenBorder';
 import {ALL_MANDATES,monthNumber,updateMandates,type MandateProgress} from './mandates';
 import {hasTurnback,scheduleError,throughJunction,yJunction} from '../simulation/kernel';
 import {cityPulse,pulseReward,type PulseObservation} from './pulses';
-import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE} from '../interchanges';
+import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,crossPlatformSet,CROSS_PLATFORM_PRICE} from '../interchanges';
 import {commission} from '../intuitive';
 import {emptyProgress,evaluateObjectives,OBJECTIVES,type ObjectiveProgress} from './objectives';
-import type {Blueprint,HistoryData,HistoryRecord,Line,Formation,Method,Point,Station,Trackwork} from '../types';
-import {blank,makeStation,midpoint,offset,totals,distance,validateBlueprint,defaultExits,curve,trackBoundary,standardDepot,uid,evaluateSegment,pointSegment,stationCivilCost,FORMATIONS,isLoop,depotConnection,belowIcGap,icSpacingError,icAvailable,IC_MIN_GAP,IC_SPACING_HINT,paidTransfers,transferKey} from '../engine';
+import type {Blueprint,HistoryData,HistoryRecord,Line,Formation,Method,Point,Station,Trackwork,Segment} from '../types';
+import {blank,makeStation,midpoint,offset,totals,distance,validateBlueprint,defaultExits,curve,trackBoundary,standardDepot,uid,evaluateSegment,pointSegment,stationCivilCost,FORMATIONS,isLoop,depotConnection,belowIcGap,icSpacingError,icAvailable,IC_MIN_GAP,IC_SPACING_HINT,paidTransfers,transferKey,isCurveBottleneck,local,affectedBuildings} from '../engine';
 export const ERAS=[{year:1998,title:'特区起步',sub:'从白纸上画下第一条地铁',grant:180},{year:2004,title:'一期通车',sub:'罗湖—世界之窗 · 福民—少年宫',grant:260},{year:2011,title:'大运五线成网',sub:'北站枢纽与关内外潮汐通勤',grant:480},{year:2016,title:'三期快线时代',sub:'八线接管 · 车公庙与西部科技园',grant:720},{year:2022,title:'东部快线',sub:'岗厦北与东部大网',grant:950},{year:2026,title:'现状全网接管',sub:'2026.10.01 · 全网运营与五期建设',grant:1200}];
 const key=(r:HistoryRecord)=>r.name.includes('6号线支线')?'6号线支线':(r.name.match(/\d+号线/)?.[0]||r.name);
 export function recordLine(r:HistoryRecord,id='history-'+r.id):Line {
@@ -29,8 +29,10 @@ export function snapshot(h:HistoryData,year:number,asOf?:string):Blueprint {
 }
 export interface Entry {month:number;account:'CAPEX'|'OPEX'|'融资';label:string;amount:number}
 export interface Project {openingAt?:number;base?:Blueprint;replacement?:boolean;id:string;name:string;blueprint:Blueprint;cost:number;paid:number;months:number;elapsed:number}
+export const activePhasedProjects=(c:Campaign)=>c.projects.filter(p=>p.elapsed<p.months&&p.openingAt===undefined);
+export const projectInstallment=(p:Project)=>Math.max(0,p.elapsed+1===p.months?p.cost-p.paid:Math.min(p.cost-p.paid,p.cost/p.months));
 export interface Tod {id:string;stationId:string;tier:TodTier;name:string;position:Point;cost:number;income:number;months:number}
-export interface Campaign {version:3;hubs?:string[];mandates?:MandateProgress;clockProgress?:number;guideDismissed?:boolean;pulse?:PulseObservation;objectives:ObjectiveProgress;year:number;month:number;cash:number;openingCash:number;infinite:boolean;debt:number;entries:Entry[];network:Blueprint;drafts:{A:Blueprint;B:Blueprint};active:'A'|'B';projects:Project[];tod:Tod[];grants:number[];brief:number|null;schedules:Schedule[];operatingHour:number}
+export interface Campaign {version:3;hubs?:string[];crossPlatforms?:string[];mandates?:MandateProgress;clockProgress?:number;guideDismissed?:boolean;pulse?:PulseObservation;objectives:ObjectiveProgress;year:number;month:number;cash:number;openingCash:number;infinite:boolean;debt:number;entries:Entry[];network:Blueprint;drafts:{A:Blueprint;B:Blueprint};active:'A'|'B';projects:Project[];tod:Tod[];grants:number[];brief:number|null;schedules:Schedule[];operatingHour:number}
 export function newCampaign(h:HistoryData,year:number):Campaign {const era=ERAS.find(e=>e.year===year)||ERAS.filter(e=>e.year<=year).at(-1)||ERAS[0];return {version:3,objectives:{...emptyProgress(),claimed:OBJECTIVES.filter(o=>o.year<(year>=2022?2022:year>=2016?2016:year>=2011?2011:1998)).map(o=>o.id)},year,month:year===2026?9:11,cash:era.grant,openingCash:era.grant,infinite:false,debt:0,entries:[],network:snapshot(h,year),drafts:{A:blank(),B:blank()},active:'A',projects:[],tod:[],grants:[...new Set([year,...[1998,2005,2011,2016,2022].filter(y=>y<=year)])],brief:year===1998?null:year,schedules:[],operatingHour:0};}
 const takeovers:Record<number,{cash:number;debt:number;hubs:string[]}>={
  2004:{cash:210,debt:.27,hubs:['罗湖','会展中心']},
@@ -68,6 +70,10 @@ export function newAtlasCampaign(history:HistoryData,year:number,sandbox=false,a
  return c;
 }
 export function validateNewRail(blueprint:Blueprint,year=2026,sandbox=false){
+ for(const depot of blueprint.depots){
+  if(depot.polygon.length<3||trackBoundary([...depot.polygon,depot.polygon[0]],'surface')||
+     depot.connection&&!isInsideShenzhenMainland(depot.connection.point))throw Error('车辆段须建在深圳陆域');
+ }
  for(const l of blueprint.lines){
   if(l.formation==='IC'){
    if(!icAvailable(year,sandbox))throw Error('IC 160km/h 城际快线于 2016 年解锁');
@@ -199,6 +205,7 @@ export function removeRail(c:Campaign,lineId:string,removal:RailRemoval){
  const oldAtria=c.hubs?.some(id=>removed.has(id))?atriumGroups(c.network,c.hubs):undefined;
  c.network={...c.network,lines:next?c.network.lines.map(l=>l.id===lineId?next:l):c.network.lines.filter(l=>l.id!==lineId)};
  removeStationReferences(c.network,removed,next);
+ if(c.crossPlatforms?.length)c.crossPlatforms=[...crossPlatformSet(c.network,c.crossPlatforms)];
  if(oldAtria&&c.hubs){
   const kept=c.hubs.filter(id=>!removed.has(id));
   const remainingAtria=atriumGroups(c.network,[...kept,...[...oldAtria.keys()].filter(id=>!removed.has(id))]);
@@ -224,6 +231,8 @@ export function splitLine(c:Campaign,lineId:string,stationId:string){
   throw Error('请选择至少四站非环线的中间站');
  if(c.network.lines.length>=100)throw Error('线网已达到 100 条线路上限');
  const pending=c.projects.filter(p=>p.elapsed<p.months);
+ if(pending.some(p=>!p.replacement&&p.blueprint.lines.some(l=>l.extension?.lineId===lineId)))
+  throw Error('该线路两端有未竣工延伸工程，请在竣工后拆分');
  if(pending.some(p=>p.replacement&&[p.base,p.blueprint].some(bp=>bp?.lines.some(l=>l.id===lineId))))
   throw Error('该线路有在建改造工程，请在竣工后拆分');
  const station=line.stations[index];
@@ -331,6 +340,61 @@ export function setExpress(c:Campaign,lineId:string,enabled:boolean,preferredId?
  applyDispatch(c,line,{express:enabled},works,line.name+' · 快车越行站台');
 }
 
+export function realignQuote(line:Line,segment:Segment){
+ if(!isCurveBottleneck(line,segment))return null;
+ const old=evaluateSegment(line,segment);
+ const from=line.stations.find(s=>s.id===segment.from)!,to=line.stations.find(s=>s.id===segment.to)!;
+ const center=midpoint(from.position,to.position),[dx,dy]=local(to.position,from.position);
+ const chord=Math.hypot(dx,dy);
+ if(!chord)return null;
+ const search=[segment.control,center,midpoint(center,segment.control)];
+ for(const along of [-90,0,90])for(const lateral of [-160,-90,-40,0,40,90,160]){
+  search.push(offset(center,(dx*along-dy*lateral)/chord,(dy*along+dx*lateral)/chord));
+ }
+ const oldHits=new Set(old.hits.map(b=>b[0]));
+ let best:{control:Point;newSpeed:number;newRadius:number}|undefined;
+ for(const control of search){
+  if(!isInsideShenzhenMainland(control))continue;
+  const design=curve(line,{...segment,control,easement:true});
+  if(design.speed<=old.speed||best&&(design.speed<best.newSpeed||design.speed===best.newSpeed&&design.radius<=best.newRadius))continue;
+  if(trackBoundary(design.points,old.method))continue;
+  if((old.method==='surface'||old.method==='cut')&&affectedBuildings(design.points).some(b=>!oldHits.has(b[0])))continue;
+  best={control,newSpeed:design.speed,newRadius:design.radius};
+ }
+ return best&&{...best,oldSpeed:old.speed,oldRadius:old.radius,method:old.method,
+  cost:Number((.45+.35*old.length/1000).toFixed(2)),civilCost:(segment.civilCost??old.cost)};
+}
+
+function applyCurveWorks(c:Campaign,line:Line,segments:Segment[]){
+ if(c.projects.some(p=>p.elapsed<p.months&&p.replacement&&[p.base,p.blueprint].some(bp=>bp?.lines.some(l=>l.id===line.id))))
+  throw Error('该线路有在建改造工程，请在竣工后扩径');
+ const works=new Map(segments.flatMap(segment=>{
+  const q=realignQuote(line,segment);
+  return q?[[segment.id,q] as const]:[];
+ }));
+ if(!works.size)throw Error('目前没有可安全提速的急弯区间');
+ const cost=[...works.values()].reduce((sum,q)=>sum+q.cost,0);
+ if(!c.infinite&&c.cash+1e-9<cost)throw Error('扩径改造资金不足，需要 ¥'+cost.toFixed(2)+' 亿');
+ const next={...line,segments:line.segments.map(segment=>{
+  const q=works.get(segment.id);
+  return q?{...segment,control:q.control,method:q.method,easement:true,civilCost:q.civilCost+q.cost}:segment;
+ })};
+ c.network={...c.network,lines:c.network.lines.map(l=>l.id===line.id?next:l)};
+ book(c,'CAPEX',line.name+' · '+works.size+' 处急弯扩径提速',-cost);
+ return {count:works.size,cost};
+}
+
+export function realignSegment(c:Campaign,lineId:string,segmentId:string){
+ const line=checkedLine(c,lineId),segment=line.segments.find(s=>s.id===segmentId);
+ if(!segment)throw Error('请选择既有运营区间');
+ return applyCurveWorks(c,line,[segment]);
+}
+
+export function realignLineCurves(c:Campaign,lineId:string){
+ const line=checkedLine(c,lineId);
+ return applyCurveWorks(c,line,line.segments);
+}
+
 export const INFILL_MIN_LENGTH=850;
 export const infillMinLength=(line:Line)=>line.formation==='IC'?IC_MIN_GAP*2:INFILL_MIN_LENGTH;
 export function infillStation(c:Campaign,segmentId:string,point?:Point){
@@ -378,10 +442,20 @@ export function infillStation(c:Campaign,segmentId:string,point?:Point){
  return {station,cost,transfers:passages.length};
 }
 
-export function adopt(c:Campaign,draft:Blueprint){for(const a of draft.anchors||[])if(!c.network.lines.some(l=>l.stations.some(s=>s.id===a.id&&distance(s.position,a.position)<1)))throw Error('既有站锚点已变化，请重新连接换乘');if(!draft.lines.length&&!draft.passages.length&&!draft.depots.length)throw Error('请先绘制或导入方案');draft=structuredClone(draft);if(draft.lines.some(l=>l.stations.length===1))throw Error('每条线路至少放置两座车站');draft.lines=draft.lines.filter(l=>l.stations.length>1);commission(c.network,draft);const q=quote(draft);for(const line of draft.lines){
+const extensionEnd=(extension:NonNullable<Line['extension']>)=>JSON.stringify([extension.lineId,extension.prepend]);
+export function adopt(c:Campaign,draft:Blueprint){for(const a of draft.anchors||[])if(!c.network.lines.some(l=>l.stations.some(s=>s.id===a.id&&distance(s.position,a.position)<1)))throw Error('既有站锚点已变化，请重新连接换乘');if(!draft.lines.length&&!draft.passages.length&&!draft.depots.length)throw Error('请先绘制或导入方案');draft=structuredClone(draft);if(draft.lines.some(l=>l.stations.length===1))throw Error('每条线路至少放置两座车站');draft.lines=draft.lines.filter(l=>l.stations.length>1);
+ const occupied=new Set(c.projects.filter(p=>p.elapsed<p.months&&!p.replacement).flatMap(p=>p.blueprint.lines.flatMap(l=>l.extension?[extensionEnd(l.extension)]:[])));
+ for(const line of draft.lines){
+  if(!line.extension)continue;
+  const end=extensionEnd(line.extension);
+  if(occupied.has(end))throw Error('该线路'+(line.extension.prepend?'起点端':'终点端')+'已有在建延伸工程，请在竣工后继续延伸');
+  occupied.add(end);
+ }
+ validateBlueprint(commission(c.network,draft));const q=quote(draft);for(const line of draft.lines){
  for(const station of line.stations)station.civilCost=stationCivilCost(station);
  for(const edge of line.segments)edge.civilCost=evaluateSegment(line,edge).cost;
- }if(!c.infinite&&c.cash<q.total/q.months)throw Error('首期工程款不足，请发行城建债券');c.projects.push({id:crypto.randomUUID(),name:'轨道工程 '+(c.projects.length+1),blueprint:structuredClone(draft),cost:q.total,paid:0,months:q.months,elapsed:0});c.drafts={A:blank(),B:blank()};}
+ }if(!c.infinite&&c.cash<q.total/q.months)throw Error('首期工程款不足，请发行城建债券');const name=draft.lines.map(l=>l.name.trim()).filter(Boolean).join(' / ')||'轨道工程 '+(c.projects.length+1);
+ c.projects.push({id:crypto.randomUUID(),name,blueprint:draft,cost:q.total,paid:0,months:q.months,elapsed:0});c.drafts={A:blank(),B:blank()};}
 // Apply only the commissioned changes, retaining lines and passages opened
 // after the refurbishment began (multiple simultaneous interchange projects).
 function applyChanges(current:Blueprint,base:Blueprint,next:Blueprint):Blueprint{
@@ -393,7 +467,16 @@ export function advance(c:Campaign,dailyNet=0,stationTraffic:Record<string,numbe
  const reward=pulseReward(c.year*12+c.month,c.pulse);
  if(reward)book(c,'OPEX',reward.label,reward.amount);
  delete c.pulse;
- const alreadyBilled=c.entries.filter(e=>e.month===c.year*12+c.month&&e.account==='OPEX'&&e.label.startsWith('小时')).reduce((n,e)=>n+e.amount,0);c.month++;if(c.month===12){c.year++;c.month=0;}for(const p of c.projects){if(p.elapsed>=p.months||p.openingAt!==undefined)continue;const bill=Math.min(p.cost-p.paid,p.cost/p.months);if(!c.infinite&&c.cash<bill)continue;book(c,'CAPEX',p.name+' · 工程进度款',-bill);p.paid+=bill;p.elapsed++;if(p.elapsed===p.months)c.network=p.replacement?(p.base?applyChanges(c.network,p.base,p.blueprint):p.blueprint):commission(c.network,p.blueprint);}
+ const alreadyBilled=c.entries.filter(e=>e.month===c.year*12+c.month&&e.account==='OPEX'&&e.label.startsWith('小时')).reduce((n,e)=>n+e.amount,0);c.month++;if(c.month===12){c.year++;c.month=0;}const opened:Project[]=[];
+ for(const p of activePhasedProjects(c)){
+  const bill=projectInstallment(p);
+  if(!c.infinite&&c.cash+1e-9<bill)continue;
+  const completed=p.elapsed+1===p.months;
+  const network=completed?commissionProject(c,p):c.network;
+  book(c,'CAPEX',p.name+' · 工程进度款',-bill);
+  p.paid=completed?p.cost:p.paid+bill;p.elapsed++;
+  if(completed){c.network=network;opened.push(p);}
+ }
  if(accounts){book(c,'OPEX','月度票款收入（抵扣本月已结算）',accounts.fare*30-alreadyBilled);book(c,'OPEX','月度牵引电费',-accounts.energy*30);book(c,'OPEX','月度车站车辆运维',-accounts.maintenance*30);}else book(c,'OPEX','月度运营净额（票款 − 电力 − 运维）',dailyNet*30-alreadyBilled);if(c.debt){
   const rate=debtInterestRate(c);
   book(c,'融资','长期城建债月息 · 年利率 '+(rate*100).toFixed(1)+'%',-c.debt*rate/12);
@@ -403,7 +486,7 @@ export function advance(c:Campaign,dailyNet=0,stationTraffic:Record<string,numbe
   t.income=todMonthlyIncome(c.network,t,stationTraffic);
   book(c,'OPEX',t.name+' · 物业租金与上盖反哺',t.income);
  }
- const milestone=[1998,2005,2011,2016,2022].find(y=>!c.mandates&&c.year>=y&&!c.grants.includes(y));if(milestone){const grant=milestone===2005?300:ERAS.find(e=>e.year===milestone)?.grant||900;book(c,'融资',milestone+' 年市政府城建专项拨款',grant);c.grants.push(milestone);c.brief=milestone;}if(!c.mandates)evaluateObjectives(c);}
+ const milestone=[1998,2005,2011,2016,2022].find(y=>!c.mandates&&c.year>=y&&!c.grants.includes(y));if(milestone){const grant=milestone===2005?300:ERAS.find(e=>e.year===milestone)?.grant||900;book(c,'融资',milestone+' 年市政府城建专项拨款',grant);c.grants.push(milestone);c.brief=milestone;}if(!c.mandates)evaluateObjectives(c);return opened;}
 function hasExposedService(c:Campaign){
  const {network,schedules}=c;
  const operated=new Set<string>();
@@ -430,7 +513,7 @@ export function advanceCampaignTime(c:Campaign,months:1|12,history:HistoryData|n
  for(let elapsed=1;elapsed<=months;elapsed++){
   if(c.year===2200&&c.month===11)return {notice:'已到达存档日历上限 2200.12',paused:true,finale:false};
   const granted=new Set(Object.keys(c.mandates?.granted||{}));
-  advance(c,0,c.network===initialNetwork?freshTraffic:{},accounts);
+  const opened=advance(c,0,c.network===initialNetwork?freshTraffic:{},accounts);
   const sameNetwork=c.network===initialNetwork;
   const finale=!!history&&!!updateMandates(c,history,(label,amount)=>book(c,'融资',label,amount),
    sameNetwork?freshTraffic:{},sameNetwork?inactive:undefined,sameNetwork?snapshot?.stationQueues:undefined);
@@ -438,7 +521,7 @@ export function advanceCampaignTime(c:Campaign,months:1|12,history:HistoryData|n
   if(newOrder&&c.mandates)c.mandates.focus=newOrder.id;
   const pulse=cityPulse(c.year*12+c.month);
   const exposed=pulse?.kind==='typhoon'&&hasExposedService(c);
-  const reasons=[newOrder&&'新使命 · '+newOrder.title,exposed&&pulse.label+' · 高架及地面区间限速',finale&&'总规划师总评已开启'].filter(Boolean);
+  const reasons=[...opened.map(p=>'新线竣工 · '+p.name),newOrder&&'新使命 · '+newOrder.title,exposed&&pulse.label+' · 高架及地面区间限速',finale&&'总规划师总评已开启'].filter(Boolean);
   if(reasons.length)return {notice:'已推进 '+elapsed+' 个月并暂停 · '+reasons.join(' / '),paused:true,finale};
  }
  if(months===1)return {notice:'已推进 1 个月',paused:false,finale:false};
@@ -481,6 +564,23 @@ export function repayBond(c:Campaign,amount:number){
  return repayment;
 }
 
+export function upgradeCrossPlatform(c:Campaign,stationA:string,stationB:string){
+ const pair=crossPlatformPeers(c.network,stationA,c.crossPlatforms).find(peer=>peer.station.id===stationB);
+ if(!pair)throw Error('同台换乘需连接 120 米内的两条异线运营站');
+ if(pair.upgraded)throw Error('这对车站已完成同台换乘改造');
+ if(!c.infinite&&c.cash<CROSS_PLATFORM_PRICE)throw Error('同台换乘改造需要 ¥1.80 亿');
+ const station=c.network.lines.flatMap(line=>line.stations).find(s=>s.id===stationA)!;
+ const key=transferKey(stationA,stationB);
+ if(!paidTransfers(c.network).has(key)){
+  if(c.network.passages.length>=5000)throw Error('付费区通道数量已达上限');
+  c.network={...c.network,passages:[...c.network.passages,{
+   id:uid(),kind:'transfer',from:stationA,to:stationB,points:[station.position,pair.station.position],
+  }]};
+ }
+ c.crossPlatforms=[...(c.crossPlatforms||[]),key];
+ book(c,'CAPEX',station.name+' · 双线同台换乘改造',-CROSS_PLATFORM_PRICE);
+}
+
 export function upgradeHub(c:Campaign,stationId:string){
  const {network}=c,links=paidTransfers(network);
  const cluster=hubCluster(network,stationId,links);
@@ -500,8 +600,10 @@ export function upgradeHub(c:Campaign,stationId:string){
  return passages.length-network.passages.length;
 }
 
-export function fundOpening(c:Campaign){
- issueBond(c,Math.max(0,quote(c.drafts[c.active]).total-c.cash),'一步通车 · 城建债补足');
+export function fundOpening(c:Campaign,first=false){
+ const q=quote(c.drafts[c.active]);
+ const payment=first?q.total/Math.max(1,q.months):q.total;
+ issueBond(c,Math.max(0,payment-c.cash),first?'分期动工 · 城建债补足首期':'一步通车 · 城建债补足');
 }
 
 export function todMonthlyIncome(bp:Blueprint,t:Tod,traffic:Record<string,number>){
@@ -566,6 +668,8 @@ export function validateSave(v:unknown):Campaign {const c=structuredClone(v) as 
  if(!c.mandates.traffic||Object.values(c.mandates.traffic).some(n=>!Number.isFinite(n)||n<0))throw Error('使命客流存档损坏');
  }
  c.network=validateBlueprint(c.network);
+ if(c.crossPlatforms!==undefined&&(!Array.isArray(c.crossPlatforms)||crossPlatformSet(c.network,c.crossPlatforms).size!==c.crossPlatforms.length))
+  throw Error('同台换乘存档引用无效');
  if(c.hubs!==undefined){
   const stations=new Set(c.network.lines.flatMap(line=>line.stations.map(station=>station.id)));
   if(!Array.isArray(c.hubs)||new Set(c.hubs).size!==c.hubs.length||c.hubs.some(id=>typeof id!=='string'||!stations.has(id)))
@@ -587,7 +691,11 @@ export function validateSave(v:unknown):Campaign {const c=structuredClone(v) as 
   if(!Object.hasOwn(TOD_TIERS,t.tier)||![t.cost,t.income,t.months,...t.position].every(Number.isFinite)||t.cost<0)throw Error('TOD 存档损坏');
  }if(Math.abs(c.openingCash+c.entries.reduce((n,e)=>n+e.amount,0)-c.cash)>.00001)throw Error('财务守恒校验失败');return c;}
 
-export function completeProject(c:Campaign,id:string){const p=c.projects.find(p=>p.id===id);if(!p||p.elapsed>=p.months)return;const remaining=p.cost-p.paid;if(!c.infinite&&c.cash<remaining)throw Error('工程款不足，请在资金账本发行城建债');book(c,'CAPEX',p.name+' · 加速竣工结清',-remaining);p.paid=p.cost;p.elapsed=p.months;c.network=p.replacement?(p.base?applyChanges(c.network,p.base,p.blueprint):p.blueprint):commission(c.network,p.blueprint);evaluateObjectives(c);}
+function commissionProject(c:Campaign,p:Project){
+ return p.replacement?(p.base?applyChanges(c.network,p.base,p.blueprint):p.blueprint):commission(c.network,p.blueprint);
+}
+
+export function completeProject(c:Campaign,id:string){const p=c.projects.find(p=>p.id===id);if(!p||p.elapsed>=p.months)return;const remaining=p.cost-p.paid;if(!c.infinite&&c.cash<remaining)throw Error('工程款不足，请在资金账本发行城建债');const network=commissionProject(c,p);book(c,'CAPEX',p.name+' · 加速竣工结清',-remaining);p.paid=p.cost;p.elapsed=p.months;c.network=network;evaluateObjectives(c);}
 
 export const OPENING_MS=2200;
 export function beginOpening(c:Campaign,draft:Blueprint,now=Date.now()){

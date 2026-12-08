@@ -76,7 +76,7 @@ export function curve(line:Line,segment:Segment):CurveResult{
  const i=line.stations.findIndex(s=>s.id===segment.from),closing=i===line.stations.length-1&&segment.to===line.stations[0].id;
  const a=line.stations[i].position,b=line.stations[closing?0:i+1].position;
  const previous=line.stations[Math.max(0,i-1)].position,next=line.stations[closing?1:Math.min(line.stations.length-1,i+2)].position;
- const cacheKey=[line.formation,...a,...b,...previous,...next,...segment.control].join(','),cached=curveCache.get(segment);if(cached?.key===cacheKey)return cached.value;
+ const cacheKey=[line.formation,segment.easement?1:0,...a,...b,...previous,...next,...segment.control].join(','),cached=curveCache.get(segment);if(cached?.key===cacheKey)return cached.value;
  const d=local(b,a),len=Math.hypot(...d),mid=midpoint(a,b),bend=local(segment.control,mid);
  const tangent=(p:Point,q:Point)=>{const d=local(q,p),l=Math.hypot(...d)||1;return [d[0]/l,d[1]/l] as Point;};
  const crossing=qianhaiTunnel(a,b),t0=tangent(crossing?a:previous,b),t1=tangent(a,crossing?b:next);
@@ -87,8 +87,9 @@ export function curve(line:Line,segment:Segment):CurveResult{
  const ddx=6*u*(c2[0]-2*c1[0])+6*t*(d[0]-2*c2[0]+c1[0]),ddy=6*u*(c2[1]-2*c1[1])+6*t*(d[1]-2*c2[1]+c1[1]);
  const cross=Math.abs(dx*ddy-dy*ddx);if(cross>1e-8)radius=Math.min(radius,Math.max(1,(dx*dx+dy*dy)**1.5/cross));}
  const length=points.slice(1).reduce((s,p,i)=>s+distance(points[i],p),0);
- const value={points,length,radius,speed:Math.min(FORMATIONS[line.formation].speed,Math.max(5,Math.floor(Math.sqrt(127*radius*0.18))))};curveCache.set(segment,{key:cacheKey,value});return value;
+ const value={points,length,radius,speed:Math.min(FORMATIONS[line.formation].speed,Math.max(5,Math.floor(Math.sqrt(127*radius*(segment.easement?.32:.18)))))};curveCache.set(segment,{key:cacheKey,value});return value;
 }
+export const isCurveBottleneck=(line:Line,segment:Segment)=>curve(line,segment).speed<FORMATIONS[line.formation].speed-5;
 export function affectedBuildings(points:Point[]){const candidates=new Map<string,BuildingBox>();for(let i=0;i<points.length;i+=2)for(const b of nearbyBuildings(points[i],100))candidates.set(b[0],b);return [...candidates.values()].filter(b=>{const c:Point=[(b[1]+b[3])/2,(b[2]+b[4])/2],half=distance([b[1],b[2]],[b[3],b[4]])/2;return points.some((p,i)=>i>0&&pointSegment(c,points[i-1],p).distance<half+12);});}
 export function evaluateSegment(line:Line,s:Segment){
  const c=curve(line,s),hits=affectedBuildings(c.points);
@@ -112,7 +113,7 @@ export function depotSite(poly:Point[]){
  const intersects=(a:Point,b:Point,c:Point,d:Point)=>cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0;
  for(let i=0;i<poly.length;i++)for(let j=i+2;j<poly.length;j++)if((j+1)%poly.length!==i&&intersects(poly[i],poly[(i+1)%poly.length],poly[j],poly[(j+1)%poly.length]))return '圈地边界交叉，请右键撤回顶点后重新圈画';
  const samples=poly.flatMap((p,i)=>Array.from({length:5},(_,j)=>{const q=poly[(i+1)%poly.length],t=j/5;return [p[0]*(1-t)+q[0]*t,p[1]*(1-t)+q[1]*t] as Point;}));
- if([...samples,midpoint(poly[0],poly[Math.floor(poly.length/2)])].some(p=>!onLand(p)))return '车辆段需要陆地空地，请避开海域与水岸';
+ if(!trackInsideShenzhen([...poly,poly[0]])||[...samples,midpoint(poly[0],poly[Math.floor(poly.length/2)])].some(p=>!isInsideShenzhenMainland(p)||!onLand(p)))return '车辆段需要陆地空地，请避开海域与水岸';
  const min:Point=[Math.min(...poly.map(p=>p[0])),Math.min(...poly.map(p=>p[1]))],max:Point=[Math.max(...poly.map(p=>p[0])),Math.max(...poly.map(p=>p[1]))],center=midpoint(min,max);
  const conflict=nearbyBuildings(center,distance(min,max)/2+10).some(b=>{const corners:Point[]=[[b[1],b[2]],[b[3],b[2]],[b[3],b[4]],[b[1],b[4]]];return corners.some(p=>inRing(p,poly))||poly.some(p=>p[0]>=b[1]&&p[0]<=b[3]&&p[1]>=b[2]&&p[1]<=b[4])||poly.some((p,i)=>corners.some((q,j)=>intersects(p,poly[(i+1)%poly.length],q,corners[(j+1)%4])));});
  if(conflict)return '圈地占用建筑，请调整顶点到地面空地；右键撤回顶点';
@@ -186,7 +187,7 @@ export function validateBlueprint(value:unknown):Blueprint{
  for(const s of l.stations){id(s.id);stationIds.add(s.id);pt(s.position);if(typeof s.name!=='string'||!Number.isFinite(s.angle)||!Number.isFinite(s.platform)||s.platform<60||s.platform>400||!validBasis(s.civilCost)||!Object.hasOwn(TRACKS,s.trackwork)||!Array.isArray(s.exits)||s.exits.length!==4)throw Error('车站字段无效');s.exits.forEach(pt);}
  const closed=isLoop(l);
  if(closed&&l.extension||l.segments.length!==Math.max(0,l.stations.length-1)+(closed?1:0))throw Error('区间数量与车站不一致');
- l.segments.forEach((s,i)=>{id(s.id);pt(s.control);if(!validBasis(s.civilCost)||s.from!==l.stations[i].id||s.to!==l.stations[(i+1)%l.stations.length].id||!['auto',...Object.keys(METHODS)].includes(s.method))throw Error('区间引用或敷设方式无效');});}
+ l.segments.forEach((s,i)=>{id(s.id);pt(s.control);if(!validBasis(s.civilCost)||s.easement!==undefined&&typeof s.easement!=='boolean'||s.from!==l.stations[i].id||s.to!==l.stations[(i+1)%l.stations.length].id||!['auto',...Object.keys(METHODS)].includes(s.method))throw Error('区间引用或敷设方式无效');});}
  if(b.anchors!==undefined&&!Array.isArray(b.anchors))throw Error('既有站锚点无效');for(const s of b.anchors||[]){id(s.id);stationIds.add(s.id);pt(s.position);if(typeof s.name!=='string'||!Number.isFinite(s.angle)||!Number.isFinite(s.platform)||s.platform<60||s.platform>400||!validBasis(s.civilCost)||!Object.hasOwn(TRACKS,s.trackwork)||!Array.isArray(s.exits)||s.exits.length!==4)throw Error('既有站锚点无效');s.exits.forEach(pt);}
  for(const p of b.passages){id(p.id);if(!stationIds.has(p.from)||!['entrance','transfer'].includes(p.kind)||!Array.isArray(p.points)||p.points.length<2||p.points.length>100||p.atrium!==undefined&&(p.atrium!==true||p.kind!=='transfer')||p.kind==='transfer'&&(!p.to||!stationIds.has(p.to)||p.from===p.to))throw Error('通道引用无效');p.points.forEach(pt);const start=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.from)!;if(distance(start.position,p.points[0])>300)throw Error('通道起点偏离站体');if(p.to){const end=[...b.lines.flatMap(l=>l.stations),...(b.anchors||[])].find(s=>s.id===p.to)!;if(distance(end.position,p.points.at(-1)!)>5)throw Error('换乘通道终点未接入站体');}}
  for(const d of b.depots){id(d.id);if(typeof d.name!=='string'||!Array.isArray(d.polygon)||d.polygon.length<3||d.polygon.length>100)throw Error('车辆段多边形无效');d.polygon.forEach(pt);if(area(d.polygon)<100)throw Error('车辆段面积过小');if(d.connection){if(!stationIds.has(d.connection.stationId))throw Error('车辆段接轨引用无效');pt(d.connection.point);}}

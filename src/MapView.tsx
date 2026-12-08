@@ -9,7 +9,8 @@ import {attachSmartPreview,type HoverHint} from './mapSmartPreview';
 import {magneticStation,recommendedDepotSites} from './intuitive';
 import {showNetwork} from './campaign/state';
 import {attachCamera} from './camera';
-import {attachLivingCity,buildingUse} from './livingCity';
+import {isCurveBottleneck} from './engine';
+import {attachLivingCity,buildingJobYear} from './livingCity';
 import {useCampaign} from './campaign/state';
 import {attachOperations} from './simulation/mapOverlay';
 import {useOperations} from './simulation/client';
@@ -84,7 +85,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   };
   function blueprintLayers(){
    if(!m.getSource('blueprint'))return;const s=useStore.getState(),bp=preview||s.blueprint,features:Feature[]=[],footprints:Feature[]=[],controls:Feature[]=[];
-   for(const l of bp.lines){for(const sg of l.segments){const v=evaluateSegment(l,sg);features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method,draftTunnel:s.tool==='build'&&l.id===s.activeLine&&(v.method==='tunnel'||v.method==='cut')}));
+   for(const l of bp.lines){const inspect=s.tool==='select'&&(l.stations.some(st=>st.id===s.selection?.id)||l.segments.some(seg=>seg.id===s.selection?.id));for(const sg of l.segments){const v=evaluateSegment(l,sg);features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method,bottleneck:inspect&&isCurveBottleneck(l,sg),draftTunnel:s.tool==='build'&&l.id===s.activeLine&&(v.method==='tunnel'||v.method==='cut')}));
     if(s.xray&&s.selection?.id===sg.id){controls.push(geo('Point',sg.control,{kind:'control',id:sg.id,color:l.color}));features.push(geo('LineString',[l.stations.find(st=>st.id===sg.from)!.position,sg.control,l.stations.find(st=>st.id===sg.to)!.position],{kind:'guide',color:'#91abb5'}));if(v.demolition)for(const b of v.hits)footprints.push(geo('Polygon',[[[b[1],b[2]],[b[3],b[2]],[b[3],b[4]],[b[1],b[4]],[b[1],b[2]]]],{kind:'demolition',color:'#ff765f'}));}}
     for(const st of l.stations){features.push(geo('Point',st.position,{kind:'station',id:st.id,color:l.color}));footprints.push(geo('Polygon',[stationPolygon(st)],{kind:'hall',id:st.id,color:l.color}));
      if(s.xray){st.exits.forEach((p,i)=>{features.push(geo('LineString',[st.position,p],{kind:'entrance',color:'#a2cbdc'}));features.push(geo('Point',p,{kind:'exit',color:'#a2cbdc'}));});
@@ -113,10 +114,10 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    }
    if(s.ghost)for(const r of visibleHistory(historyRef.current.records,dateForYear(s.year))){const status=r.status==='operated'?'open':r.status==='under_construction'?'build':'plan';for(const sg of r.segments)lines.push(geo('LineString',[sg.a.position,sg.b.position],{id:r.id,status,color:r.color}));for(const st of r.stations){const k=st.name+'|'+st.position.join(',');if(seen.has(k))continue;seen.add(k);points.push(geo('Point',st.position,{id:r.id,stationId:st.id,name:st.name,status,color:r.color}));}}
    setData(m,'ghost',lines);setData(m,'ghost-stations',points);drawLabels();};
-  const theme=()=>{const s=useStore.getState(),p=palette[s.theme];m.setPaintProperty('background','background-color',p.sea);m.setPaintProperty('land','fill-color',p.land);m.setPaintProperty('artery-case','line-color',s.theme==='light'?'#eee7d8':'#0b2029');m.setLight({anchor:'viewport',color:s.theme==='light'?'#fff3dc':'#acc6df',intensity:s.theme==='light'?.38:.25,position:[1.5,205,40]});m.setPaintProperty('park','fill-color',p.park);m.setPaintProperty('water','fill-color',p.sea);m.setPaintProperty('water-line','line-color',p.sea);m.setPaintProperty('hills','fill-extrusion-color',p.hill);m.setPaintProperty('hills','fill-extrusion-opacity',s.xray?.06:.32);m.setPaintProperty('roads','line-color',p.road);m.setPaintProperty('roads-local','line-color',p.road);m.setPaintProperty('arteries','line-color',p.artery);m.setPaintProperty('buildings','fill-extrusion-color',buildingColor(s.theme==='light'));m.setPaintProperty('buildings','fill-extrusion-opacity',s.xray?.035:s.theme==='dark'?.78:.93);m.setPaintProperty('building-outlines','line-opacity',s.xray?.3:.08);m.setPaintProperty('hall-fill','fill-opacity',s.xray?.3:.1);m.setPaintProperty('hall-outline','line-opacity',s.xray?1:.3);m.setLayoutProperty('exits','visibility',s.xray?'visible':'none');m.setLayoutProperty('detail','visibility',s.xray?'visible':'none');drawLabels();};
+  const theme=()=>{const s=useStore.getState(),p=palette[s.theme];m.setPaintProperty('background','background-color',p.sea);m.setPaintProperty('land','fill-color',p.land);m.setPaintProperty('artery-case','line-color',s.theme==='light'?'#eee7d8':'#0b2029');m.setLight({anchor:'viewport',color:s.theme==='light'?'#fff3dc':'#acc6df',intensity:s.theme==='light'?.38:.25,position:[1.5,205,40]});m.setPaintProperty('park','fill-color',p.park);m.setPaintProperty('water','fill-color',p.sea);m.setPaintProperty('water-line','line-color',p.sea);m.setPaintProperty('hills','fill-extrusion-color',p.hill);m.setPaintProperty('hills','fill-extrusion-opacity',s.xray?.06:.32);m.setPaintProperty('roads','line-color',p.road);m.setPaintProperty('roads-local','line-color',p.road);m.setPaintProperty('arteries','line-color',p.artery);m.setPaintProperty('buildings','fill-extrusion-color',buildingColor(s.theme==='light',s.cityColors,s.year));m.setPaintProperty('buildings','fill-extrusion-opacity',s.xray?.035:s.theme==='dark'?.78:.93);m.setPaintProperty('building-outlines','line-opacity',s.xray?.3:.08);m.setPaintProperty('hall-fill','fill-opacity',s.xray?.3:.1);m.setPaintProperty('hall-outline','line-opacity',s.xray?1:.3);m.setLayoutProperty('exits','visibility',s.xray?'visible':'none');m.setLayoutProperty('detail','visibility',s.xray?'visible':'none');drawLabels();};
   const tileData=async(t:Tile)=>{
    const cached=cache.get(t.key);if(cached){cache.delete(t.key);cache.set(t.key,cached);return cached;}
-   let pending=pendingTiles.get(t.key);if(!pending){pending=fetch(`./data/buildings/${t.key}.json`).then(r=>r.json()).then((fc:FeatureCollection)=>{for(const f of fc.features){const ring=(f.geometry as GeoJSON.Polygon).coordinates[0];f.properties={id:f.properties?.id,height:f.properties?.height,cityUse:buildingUse(ring[0] as Point,String(f.properties?.id||ring[0]))};}registerFootprints(fc.features);cache.set(t.key,fc);cachedFeatures+=fc.features.length;while(cache.size>1&&(cache.size>12||cachedFeatures>16000)){const key=cache.keys().next().value!;cachedFeatures-=cache.get(key)!.features.length;cache.delete(key);}pendingTiles.delete(t.key);return fc;});pendingTiles.set(t.key,pending);}return pending;
+   let pending=pendingTiles.get(t.key);if(!pending){pending=fetch(`./data/buildings/${t.key}.json`).then(r=>r.json()).then((fc:FeatureCollection)=>{for(const f of fc.features){const ring=(f.geometry as GeoJSON.Polygon).coordinates[0];f.properties={id:f.properties?.id,height:f.properties?.height,cityJobYear:buildingJobYear(ring[0] as Point,String(f.properties?.id||ring[0]))};}registerFootprints(fc.features);cache.set(t.key,fc);cachedFeatures+=fc.features.length;while(cache.size>1&&(cache.size>12||cachedFeatures>16000)){const key=cache.keys().next().value!;cachedFeatures-=cache.get(key)!.features.length;cache.delete(key);}pendingTiles.delete(t.key);return fc;});pendingTiles.set(t.key,pending);}return pending;
   };
   const loadBuildings=async()=>{
    if(canceled||!tiles.length)return;const token=++buildGeneration,b=m.getBounds(),z=m.getZoom(),center=m.getCenter();
@@ -124,7 +125,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
     const boxes=allBuildingBoxes(),west=b.getWest(),east=b.getEast(),south=b.getSouth(),north=b.getNorth(),view=`overview:${Math.round(west*20)}_${Math.round(east*20)}_${Math.round(south*20)}_${Math.round(north*20)}_${Math.round(z*2)}`;
     if(view===lastBuildingView)return;lastBuildingView=view;
     const visible=boxes.filter(v=>v[3]>west&&v[1]<east&&v[4]>south&&v[2]<north),stride=Math.max(6,Math.ceil(visible.length/4500)),features:Feature[]=[];
-    for(let i=0;i<visible.length;i+=stride){const v=visible[i];features.push(geo('Polygon',[[[v[1],v[2]],[v[3],v[2]],[v[3],v[4]],[v[1],v[4]],[v[1],v[2]]]],{id:v[0],height:v[5],cityUse:buildingUse([v[1],v[2]],v[0])}));}
+    for(let i=0;i<visible.length;i+=stride){const v=visible[i];features.push(geo('Polygon',[[[v[1],v[2]],[v[3],v[2]],[v[3],v[4]],[v[1],v[4]],[v[1],v[2]]]],{id:v[0],height:v[5],cityJobYear:buildingJobYear([v[1],v[2]],v[0])}));}
     setData(m,'buildings',features);return;
    }
    const spanLng=Math.min(.16,.36*Math.pow(2,12.5-z)),spanLat=Math.min(.12,.28*Math.pow(2,12.5-z)),west=Math.max(b.getWest(),center.lng-spanLng),east=Math.min(b.getEast(),center.lng+spanLng),south=Math.max(b.getSouth(),center.lat-spanLat),north=Math.min(b.getNorth(),center.lat+spanLat);
@@ -157,7 +158,11 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    });
    setData(m,'buildings',features);
   };
-  const buildingColor=(light:boolean)=>['interpolate',['linear'],['coalesce',['get','growth'],0],0,light?'#eaddc9':'#476378',1.35,light?'#f6d6a5':'#efab65'] as import('maplibre-gl').ExpressionSpecification;
+  const buildingColor=(light:boolean,landUse:boolean,year:number)=>{
+   const job=['<=',['coalesce',['get','cityJobYear'],2201],year];
+   const base=landUse?['case',job,light?'#e6c9a0':'#63606a',light?'#e0ded0':'#476378']:light?'#eaddc9':'#476378';
+   return ['interpolate',['linear'],['coalesce',['get','growth'],0],0,base,1.35,light?'#f6d6a5':'#efab65'] as import('maplibre-gl').ExpressionSpecification;
+  };
   const render=()=>{blueprintLayers();ghostLayers();theme();};refresh.current=render;
   m.on('load',async()=>{
    try{
@@ -186,6 +191,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
     m.addLayer({id:'existing-rail',type:'line',source:'existing-network',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':['get','color'],'line-width':4,'line-opacity':.75}});m.addLayer({id:'existing-station',type:'circle',source:'existing-network',filter:['==',['geometry-type'],'Point'],paint:{'circle-radius':4,'circle-color':'#142d35','circle-stroke-width':2,'circle-stroke-color':['get','color']}});
     m.addLayer({id:'rail-shadow',type:'line',source:'blueprint',filter:['==','kind','rail'],paint:{'line-color':['get','color'],'line-width':16,'line-opacity':.1,'line-blur':6}});
     m.addLayer({id:'rail',type:'line',source:'blueprint',filter:['==','kind','rail'],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':5,'line-opacity':['case',['==',['get','draftTunnel'],true],.15,['==',['get','method'],'tunnel'],.60,.95]}});
+    m.addLayer({id:'curve-bottleneck',type:'line',source:'blueprint',filter:['==','bottleneck',true],paint:{'line-color':'#d78738','line-width':6,'line-dasharray':[1.5,1.5]}});
     m.addLayer({id:'draft-tunnel',type:'line',source:'blueprint',filter:['==','draftTunnel',true],paint:{'line-color':['get','color'],'line-width':4,'line-dasharray':[2.2,1.4]}});
     m.addLayer({id:'guide',type:'line',source:'blueprint',filter:['==','kind','guide'],paint:{'line-color':['get','color'],'line-dasharray':[2,2],'line-width':1.5}});
     m.addLayer({id:'passage',type:'line',source:'blueprint',filter:['in','kind','entrance','transfer','depot-link'],paint:{'line-color':['get','color'],'line-width':['match',['get','kind'],'transfer',5,2.5],'line-dasharray':[2,1]}});
@@ -252,7 +258,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   const clearStory=()=>useReference.setState({hover:null});
   m.getCanvas().addEventListener('mouseleave',clearStory);
   const unsubReference=useReference.subscribe((r,p)=>{if(r.records!==p.records&&m.getSource('ghost'))ghostLayers();});
-  const unsubscribe=useStore.subscribe((s,p)=>{if(m.getLayer('land')){if(s.blueprint!==p.blueprint||s.selection!==p.selection||s.xray!==p.xray||s.depotDraft!==p.depotDraft||s.tool!==p.tool)blueprintLayers();if(s.ghost!==p.ghost||s.year!==p.year)ghostLayers();if(s.theme!==p.theme||s.xray!==p.xray)theme();if(s.tool!==p.tool){if(s.tool!=='build'){setMagnet(null);setData(m,'magnetic',[]);}setTerminal(null);m.dragPan.enable();}}});
+  const unsubscribe=useStore.subscribe((s,p)=>{if(m.getLayer('land')){if(s.blueprint!==p.blueprint||s.selection!==p.selection||s.xray!==p.xray||s.depotDraft!==p.depotDraft||s.tool!==p.tool)blueprintLayers();if(s.ghost!==p.ghost||s.year!==p.year)ghostLayers();if(s.theme!==p.theme||s.xray!==p.xray||s.year!==p.year||s.cityColors!==p.cityColors)theme();if(s.tool!==p.tool){if(s.tool!=='build'){setMagnet(null);setData(m,'magnetic',[]);}setTerminal(null);m.dragPan.enable();}}});
   const unsubCampaign=useCampaign.subscribe((g,p)=>{if(g.planning!==p.planning||g.game?.network!==p.game?.network)blueprintLayers();if(g.game?.network!==p.game?.network||g.game?.year!==p.game?.year||g.game?.tod.length!==p.game?.tod.length){if(m.getSource('buildings'))growBuildings();}});
   return ()=>{canceled=true;cancelAnimationFrame(labelFrame);clearTimeout(buildingTimer);m.getCanvasContainer().removeEventListener('mousedown',downPointer,true);window.removeEventListener('mousemove',movePointer,true);window.removeEventListener('mouseup',upPointer,true);unsubReference();m.getCanvas().removeEventListener('mouseleave',clearStory);cleanupCamera();cleanupSmart?.();cleanupLiving?.();unsubCampaign();window.removeEventListener('sz-right-short',shortRight);window.__SZ_READY=false;unsubscribe();cleanupOperations?.();m.remove();map.current=null;};
  },[]);

@@ -3,7 +3,7 @@ export type Formation='4A'|'6B'|'6A'|'8A'|'IC';
 export type Method='auto'|'elevated'|'surface'|'cut'|'tunnel';
 export type Trackwork='none'|'single'|'double'|'turnback'|'passing'|'link';
 export interface Station {id:string;name:string;position:Point;angle:number;trackwork:Trackwork;platform:number;civilCost?:number;exits:Point[]}
-export interface Segment {id:string;from:string;to:string;control:Point;method:Method;civilCost?:number}
+export interface Segment {id:string;from:string;to:string;control:Point;method:Method;civilCost?:number;easement?:boolean}
 export interface Line {extension?:{lineId:string;stationId:string;prepend:boolean};id:string;name:string;color:string;formation:Formation;stations:Station[];segments:Segment[]}
 export interface Passage {id:string;from:string;to?:string;kind:'entrance'|'transfer';points:Point[];atrium?:true}
 export interface Depot {id:string;name:string;polygon:Point[];connection?:{stationId:string;point:Point}}

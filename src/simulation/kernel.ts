@@ -1,16 +1,19 @@
-import {atriumGroups,transferSeconds} from '../interchanges';
-import {HOTSPOTS} from '../cityData';
+import {atriumGroups,transferSeconds,crossPlatformSet,crossPlatformStations} from '../interchanges';
+import {isInsideShenzhenMainland} from '../shenzhenBorder';
+import {ALL_HOTSPOTS} from '../cityData';
 import {cityPulse,inPulseZone,pulseStation,type CityPulse,type PulseObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,Station,Line,EngineeringData,Method} from '../types';
 import {curve,distance,depotCapacity,pathLength,offset,isLoop,paidTransfers,transferKey,evaluateSegment} from '../engine';
 import {lineSchedule,trainCapacity,type Schedule,type YService,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle,TOD_TIERS,type TodCatchment,type StationDiagnostic} from './types';
 import {MACRO_RIDER_SCALE,monthlyLineNet,type LineAccountSample} from './accounts';
+import {namedCorridors,tripPlaces,type TripPlaces} from './corridors';
 import {DIAGNOSTIC_QUEUE} from './diagnostics';
 
 // Development dates are gameplay demand activation dates, independent of ghost rail geometry.
 export const HUBS:[string,number,number,number][]=[['罗湖口岸',114.117,22.532,1998],['皇岗口岸',114.067,22.523,1998],['东门',114.119,22.55,1998],['华强北',114.084,22.548,1998],['福田中心区',114.055,22.543,1998],['南山科技园',113.944,22.545,2005],['华侨城',113.988,22.54,2005],['世界之窗',113.974,22.536,2005],['宝安中心',113.884,22.554,2009],['深圳北站',114.029,22.609,2011],['龙华',114.02,22.655,2008],['布吉',114.12,22.607,2005],['大运',114.218,22.695,2011],['车公庙',114.025,22.536,2016],['前海湾',113.897,22.539,2016],['后海',113.939,22.516,2016],['留仙洞',113.945,22.581,2016],['机场枢纽',113.814,22.64,2016],['光明科学城',113.948,22.766,2018],['坪山高新区',114.36,22.7,2018]];
 // Keep landmark goals and simulated commuting destinations at the same point.
-for(const hub of HUBS){const h=HOTSPOTS.find(h=>h.name===hub[0]);if(h){hub[1]=h.position[0];hub[2]=h.position[1];}}
+for(const hot of ALL_HOTSPOTS.filter(h=>h.year>=2024))HUBS.push([hot.name,...hot.position,hot.year]);
+for(const hub of HUBS){const h=ALL_HOTSPOTS.find(h=>h.name===hub[0]);if(h){hub[1]=h.position[0];hub[2]=h.position[1];}}
 export function runningTime(length:number,limit:number,start=0,end=0){
  if(length<=0)return 0;
  const v=limit/3.6,a=.9;
@@ -95,13 +98,15 @@ export function scheduleError(bp:Blueprint,line:Line,s:Schedule,schedules:readon
 }
 interface Edge {a:number;b:number;seconds:number;length:number;line:number;points:Point[];limit:number;paid:boolean;designSpeed?:number;exposed?:boolean;segmentId?:string;yLink?:boolean}
 const emptyLineAccount=():LineAccountSample=>({dailyBoardings:0,fareDemand:0,fareRevenue:0,energyYuan:0});
-interface Pop {origin:Point;destination:Point;district:string;weight:number;path:number[];access:number;egress:number;ground:number;rail:number;baseRail?:number;pulseWeight?:number;fare:number;covered:boolean}
+interface Pop {places?:TripPlaces;dailySpawnRate?:number;origin:Point;destination:Point;district:string;weight:number;path:number[];access:number;egress:number;ground:number;rail:number;baseRail?:number;pulseWeight?:number;fare:number;covered:boolean}
 interface Group {id:number;n:number;pop:number;phase:Phase;stage:number;remaining:number;born:number;missed:number;train:number;elapsed:number;legs:Leg[];path:number[];fare:number;fares:number[];nextFare:number;farePaid:boolean}
 interface Train {id:number;line:number;route:number[];cursor:number;progress:number;velocity:number;dwell:number;passengers:number[];capacity:number;delay:number;express:boolean;departed:number;circulating:boolean}
 export class Simulation {
  dailyRailBase=0;dailyGeneratedBase=0;
  private departures:number[]=[];
  private platformLimits:number[];
+ private growthEnd=0;
+ private growthSequence=0;
  private lineAccounts:LineAccountSample[]=[];
  private yBranches=new Map<number,number>();
  private yConnections=new Map<number,number>();
@@ -110,7 +115,7 @@ export class Simulation {
  private yOutOfFork=new Map<number,number>();
  arrivalEvents:NonNullable<Snapshot['arrivals']>=[];
  stationBoardings=new Map<string,number>();maxTransferQueue=0;fareDemand=0;fareRevenue=0;energyYuan=0;time=7*3600;generated=0;arrived=0;ground=0;railChosen=0;sequence=0;trainSeq=0;stations:Station[]=[];stationLines:number[]=[];edges:Edge[]=[];offsets=new Uint32Array();targets=new Uint32Array();edgeIds=new Uint32Array();weights=new Float64Array();pops:Pop[]=[];groups:Group[]=[];trains:Train[]=[];schedules:Schedule[]=[];queues:number[][]=[];nextDepart:number[]=[];slots:number[]=[];coverageIds:string[]=[];buildingCoverage=0;populationCoverage=0;peakLoads:number[]=[];errors:string[]=[];sectionFlow:Float64Array;odFlow=new Map<number,number>();roadDistances=new Map<string,number>();
- constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1,hubs?:readonly string[]){
+ constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1,hubs?:readonly string[],crossPlatforms?:readonly string[]){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
   this.schedules=bp.lines.map(l=>lineSchedule(l,schedules));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i],this.schedules));
   this.lineAccounts=bp.lines.map(emptyLineAccount);
@@ -123,7 +128,8 @@ export class Simulation {
     points:c.points,limit:c.speed/3.6,paid:true,designSpeed:c.speed,exposed:method==='elevated'||method==='surface',segmentId:s.id});
   }));
   const transferLinks=paidTransfers(bp),atria=atriumGroups(bp,hubs,transferLinks);
-  this.platformLimits=this.stations.map(station=>station.platform*2*(atria.has(station.id)?1.6:1));
+  const samePlatform=crossPlatformSet(bp,crossPlatforms),platforms=crossPlatformStations(samePlatform);
+  this.platformLimits=this.stations.map(station=>station.platform*2*(atria.has(station.id)?1.6:platforms.has(station.id)?1.35:1));
   for(let a=0;a<this.stations.length;a++)for(let b=a+1;b<this.stations.length;b++){
    if(this.stationLines[a]===this.stationLines[b])continue;
    const from=this.stations[a],to=this.stations[b],gap=distance(from.position,to.position);
@@ -131,7 +137,7 @@ export class Simulation {
    if(gap>900&&!link)continue;
    const length=link?.length??gap*1.35+120;
    const points=link?(distance(from.position,link.points[0])<=distance(to.position,link.points[0])?link.points:[...link.points].reverse()):[from.position,to.position];
-   add({a,b,seconds:transferSeconds(length,from.id,to.id,paid,atria),length,line:-1,points,limit:1.25,paid});
+   add({a,b,seconds:transferSeconds(length,from.id,to.id,paid,atria,samePlatform),length,line:-1,points,limit:1.25,paid});
   }
   bp.lines.forEach((l,i)=>{
    const cfg=this.schedules[i],service=cfg.yService;
@@ -216,7 +222,7 @@ export class Simulation {
   return edge?this.headway(edge.line)*.75*(this.schedules[edge.line].yService!.ratio+1):0;
  }
  makePops(buildings:BuildingBox[],tod:(TodCatchment|Point)[]=[]){
-  const hubs=HUBS.filter(h=>h[3]<=this.year),cells=new Map<string,{b:BuildingBox;weight:number;unboosted:number;hub:typeof HUBS[number]}>();let total=0,covered=0;
+  const hubs=HUBS.filter(h=>h[3]<=this.year&&h[3]<2024),growth=HUBS.filter(h=>h[3]<=this.year&&h[3]>=2024),cells=new Map<string,{b:BuildingBox;weight:number;unboosted:number;hub:typeof HUBS[number]}>();let total=0,covered=0;
   // Spatial index makes city-wide building coverage linear in building count.
   const grid=new Map<string,Point[]>();this.stations.forEach((_,i)=>this.exits(i).forEach(p=>{const key=Math.floor(p[0]*100)+','+Math.floor(p[1]*100);grid.set(key,[...(grid.get(key)||[]),p]);}));
   for(const b of buildings){const p:Point=[(b[1]+b[3])/2,(b[2]+b[4])/2];let hub=hubs[0],near=Infinity;for(const h of hubs){const d=distance(p,[h[1],h[2]]);if(d<near){near=d;hub=h;}}if(!hub||near>16000)continue;const multiplier=tod.reduce((best,t)=>{
@@ -231,9 +237,43 @@ export class Simulation {
   return nearest<best.distance?{building:b,distance:nearest}:best;
  },{building:undefined as BuildingBox|undefined,distance:Infinity}).building]));
  const all=[...cells.values()].sort((a,b)=>b.weight-a.weight).slice(0,700);
-  all.forEach(({b,hub,weight,unboosted},i)=>{const origin:Point=[(b[1]+b[3])/2,(b[2]+b[4])/2],target=hubs[(hubs.indexOf(hub)+1+i%Math.min(hubs.length,5))%hubs.length],hp:Point=[target[1],target[2]];const dest=destinations.get(target)||b;const destination:Point=[(dest[1]+dest[3])/2,(dest[2]+dest[4])/2],a=this.nearest(origin),z=this.nearest(destination),r=this.route(a.i,z.i),ground=this.groundTime(origin,destination);const fare=this.fare(r.path),rail=a.d/1.25+z.d/1.25+r.cost+fare*120,pulse=this.pulse;this.pops.push({
-   origin,destination,district:hub[0],baseRail:rail-this.windDelay(r.path),
-   pulseWeight:pulse?.demandFactor&&(inPulseZone(pulse,origin)||inPulseZone(pulse,destination))?pulse.demandFactor:1,weight:Math.min(unboosted/60,120)*weight/unboosted,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground,rail,fare,covered:r.path.length>0&&a.d<1800&&z.d<1800});});
+  const buildingCenter=(b:BuildingBox):Point=>[(b[1]+b[3])/2,(b[2]+b[4])/2];
+  all.forEach(({b,hub,weight,unboosted},i)=>{
+   const target=hubs[(hubs.indexOf(hub)+1+i%Math.min(hubs.length,5))%hubs.length];
+   this.addCohort(buildingCenter(b),buildingCenter(destinations.get(target)||b),hub[0],Math.min(unboosted/60,120)*weight/unboosted);
+  });
+  this.demandCount=this.pops.length;
+  const origins=this.pops.slice();
+  // New employment centres add trips without changing the original city-wide sampling sequence.
+  for(const [name,x,y] of growth){
+   const destination:Point=[x,y];
+   const nearby=origins.map(pop=>({pop,gap:distance(pop.origin,destination)}))
+    .filter(v=>v.gap>=1800&&isInsideShenzhenMainland(v.pop.origin)).sort((a,b)=>a.gap-b.gap);
+   const selected=new Map<string,Pop>();
+   for(const {pop,gap} of nearby){
+    if(selected.size&&(gap>9000||selected.size>=3))break;
+    if(!selected.has(pop.district))selected.set(pop.district,pop);
+   }
+   for(const pop of selected.values()){
+    const weight=Math.max(4,Math.min(18,pop.weight*.18));
+    this.addCohort(pop.origin,destination,pop.district,weight);
+    this.addCohort(destination,pop.origin,name,weight);
+   }
+  }
+  this.growthEnd=this.pops.length;
+  const growthCount=this.growthEnd-this.demandCount;
+  if(growthCount){
+   for(let i=0;i<this.growthEnd;i++)this.pops[i].dailySpawnRate=i<this.demandCount?
+    4*86400/15/this.demandCount:86400/120/growthCount;
+  }
+ }
+ private addCohort(origin:Point,destination:Point,district:string,weight:number){
+  const a=this.nearest(origin),z=this.nearest(destination),r=this.route(a.i,z.i);
+  const fare=this.fare(r.path),rail=a.d/1.25+z.d/1.25+r.cost+fare*120,pulse=this.pulse;
+  this.pops.push({origin,destination,places:tripPlaces(origin,destination,this.year),district,baseRail:rail-this.windDelay(r.path),
+   pulseWeight:pulse?.demandFactor&&(inPulseZone(pulse,origin)||inPulseZone(pulse,destination))?pulse.demandFactor:1,
+   weight,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground:this.groundTime(origin,destination),rail,fare,
+   covered:r.path.length>0&&a.d<1800&&z.d<1800});
  }
  fare(path:number[],fares?:number[],owners?:number[]){
   let sum=0,rounded=0,ticket=-1,km=0;
@@ -260,13 +300,27 @@ export class Simulation {
  }
  groundTime(a:Point,b:Point){const hour=(this.time/3600)%24,peak=hour>=7&&hour<9||hour>=17&&hour<20;const key=a.join(',')+'|'+b.join(',');let roadDistance=this.roadDistances.get(key)??distance(a,b)*1.35;if(!this.roadDistances.has(key)){const candidates=this.roads.filter(r=>r.points.some(p=>Math.abs(p[0]-a[0])<.02&&Math.abs(p[1]-a[1])<.02)&&r.points.some(p=>Math.abs(p[0]-b[0])<.02&&Math.abs(p[1]-b[1])<.02));for(const road of candidates){let from=0,to=0;road.points.forEach((p,i)=>{if(distance(p,a)<distance(road.points[from],a))from=i;if(distance(p,b)<distance(road.points[to],b))to=i;});const run=pathLength(road.points.slice(Math.min(from,to),Math.max(from,to)+1))+distance(a,road.points[from])+distance(b,road.points[to]);roadDistance=Math.min(roadDistance,Math.max(distance(a,b),run));}this.roadDistances.set(key,roadDistance);}const congestion=peak?1.35+Math.min(.6,this.generated/150000):1;return (roadDistance/(25/3.6)*congestion+480)*(this.pulse?.groundFactor??1);}
  demandCount=0;
- spawn(){const count=this.demandCount||this.pops.length;if(!count)return;for(let k=0;k<4;k++){const i=(this.sequence*17+k*113)%count,p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin),z=this.nearest(p.destination);if(this.sequence%16===0){const path=this.route(r.i,z.i);p.path=path.path;p.rail=r.d/1.25+z.d/1.25+path.cost+this.fare(p.path)*120;p.covered=p.path.length>0&&r.d<1800&&z.d<1800;p.fare=this.fare(p.path);p.baseRail=p.rail-this.windDelay(p.path);}p.ground=this.groundTime(p.origin,p.destination);const rail=p.covered&&p.rail<p.ground*(1+(i%7)*.025);this.generated+=n;const id=++this.sequence;if(!rail){this.ground+=n;continue;}this.railChosen+=n;const legs:Leg[]=[{label:'出发建筑 → '+this.stations[r.i].name+' · '+this.exitName(r.i,p.origin),seconds:0,kind:'walk',points:[p.origin,...this.accessPoints(r.i,p.origin)]}];const fares:number[]=[],owners:number[]=[];const fare=this.fare(p.path,fares,owners);this.fareDemand+=fare*n;
- for(const [ticket,line] of owners.entries())this.lineAccounts[line].fareDemand+=fares[ticket]*n;this.groups.push({id,n,pop:i,path:p.path,fare,fares,nextFare:0,farePaid:false,phase:'walk',stage:0,remaining:p.access,born:this.time,missed:0,train:-1,elapsed:0,legs});}}
+ spawn(){
+  const count=this.demandCount||this.pops.length;
+  if(!count)return;
+  for(let k=0;k<4;k++){
+   const i=(this.sequence*17+k*113)%count,refresh=this.sequence%16===0;
+   this.spawnCohort(i,++this.sequence,refresh);
+  }
+  const growthCount=this.growthEnd-this.demandCount;
+  if(growthCount>0&&this.time%120===0){
+   const i=this.demandCount+this.growthSequence%growthCount;
+   this.spawnCohort(i,1_000_000_000+this.growthSequence++,true);
+  }
+ }
+ private spawnCohort(i:number,id:number,refresh:boolean){
+  const p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin),z=this.nearest(p.destination);if(refresh){const path=this.route(r.i,z.i);p.path=path.path;p.rail=r.d/1.25+z.d/1.25+path.cost+this.fare(p.path)*120;p.covered=p.path.length>0&&r.d<1800&&z.d<1800;p.fare=this.fare(p.path);p.baseRail=p.rail-this.windDelay(p.path);}p.ground=this.groundTime(p.origin,p.destination);const rail=p.covered&&p.rail<p.ground*(1+(i%7)*.025);this.generated+=n;if(!rail){this.ground+=n;return;}this.railChosen+=n;const legs:Leg[]=[{label:'出发建筑 → '+this.stations[r.i].name+' · '+this.exitName(r.i,p.origin),seconds:0,kind:'walk',points:[p.origin,...this.accessPoints(r.i,p.origin)]}];const fares:number[]=[],owners:number[]=[];const fare=this.fare(p.path,fares,owners);this.fareDemand+=fare*n;
+ for(const [ticket,line] of owners.entries())this.lineAccounts[line].fareDemand+=fares[ticket]*n;this.groups.push({id,n,pop:i,path:p.path,fare,fares,nextFare:0,farePaid:false,phase:'walk',stage:0,remaining:p.access,born:this.time,missed:0,train:-1,elapsed:0,legs});}
  exitName(i:number,p:Point){const exits=this.exits(i),best=exits.map(q=>distance(p,q));return String.fromCharCode(65+best.indexOf(Math.min(...best)))+' 出入口';}
  accessPoints(i:number,p:Point):Point[]{const exits=this.exits(i);return [exits.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b),this.stations[i].position];}
  enqueue(g:Group){const p=this.pops[g.pop];if(g.stage>=g.path.length){g.phase='walk';g.remaining=p.egress;g.legs.push({label:'出站 → 目的地建筑',seconds:0,kind:'walk',points:[this.stations[this.edges[g.path.at(-1)!].b].position,p.destination]});return;}const e=this.edges[g.path[g.stage]];if(e.line<0){if(!e.paid)g.farePaid=false;g.phase='transfer';g.remaining=e.seconds;g.legs.push({label:e.paid?'站内付费区通道步行':'出闸步行 · 重新计费',seconds:0,kind:'transfer',points:e.points});}else{g.phase='queue';g.remaining=0;this.queues[e.a].push(g.id);g.legs.push({label:this.stations[e.a].name+' · 站台候车',seconds:0,kind:'queue',points:[this.stations[e.a].position]});}}
  continueFrom(previous:Simulation){
-  this.time=previous.time;this.sequence=previous.sequence;this.trainSeq=previous.trainSeq;
+  this.time=previous.time;this.sequence=previous.sequence;this.growthSequence=previous.growthSequence;this.trainSeq=previous.trainSeq;
   this.generated=previous.generated;this.railChosen=previous.railChosen;this.arrived=previous.arrived;
   this.dailyRailBase=previous.dailyRailBase;this.dailyGeneratedBase=previous.dailyGeneratedBase;
   this.ground=previous.ground;this.fareDemand=previous.fareDemand;this.fareRevenue=previous.fareRevenue;this.energyYuan=previous.energyYuan;
@@ -355,7 +409,7 @@ export class Simulation {
    this.trains.push({...t,line,route,cursor,passengers:[],progress,capacity:trainCapacity(this.bp.lines[line].formation,this.schedules[line].cars),
     velocity:Math.min(t.velocity,this.edges[route[cursor]].limit),circulating:t.circulating&&begin===0&&end===parts.length});
   }
-  this.demandCount=this.pops.length;
+  if(!this.growthEnd)this.demandCount=this.growthEnd=this.pops.length;
   const reused=new Map<number,number>();
   const queued=new Map<number,number>();
   for(const g of previous.groups){
@@ -578,8 +632,7 @@ export class Simulation {
    sections:this.edges.flatMap((e,i)=>e.line>=0&&e.a<e.b?[{points:e.points,
     people:this.sectionFlow[i]+this.sectionFlow[i^1],delay:Math.max(edgeTraffic.get(e)?.delay||0,edgeTraffic.get(this.edges[i^1])?.delay||0),
     load:Math.max(edgeTraffic.get(e)?.load||0,edgeTraffic.get(this.edges[i^1])?.load||0)}]:[]),
-   corridors:this.pops.filter((_,i)=>i%7===0).map(p=>({from:p.origin,to:p.destination,people:p.weight*this.demandScale*(p.pulseWeight??1),covered:p.covered&&p.rail<p.ground}))
-    .sort((a,b)=>Number(a.covered)-Number(b.covered)||b.people-a.people).slice(0,32),
+   corridors:namedCorridors(this.growthEnd?this.pops.slice(0,this.growthEnd):this.pops,this.year,this.demandScale),
    citizen:this.citizen(),computeMs:0,debt:0,
   };
  }
