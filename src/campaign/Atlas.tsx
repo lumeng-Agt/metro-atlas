@@ -12,12 +12,13 @@ import {lineKey,uniqueStations,type SpatialContext} from '../historyJourney/mode
 import {createStationStories} from '../historyJourney/stationStory';
 import {ALL_MANDATES,allMandatesCompleted,connectionProgress,currentMandate,finaleGrade,mandateMedals,MANDATE_GRADES,rateMandate,mandateTargets,nextMandateMonth,referenceRecords,monthNumber,type HistoricalMandate} from './mandates';
 import {useReference} from './reference';
-import {ERAS,bondRoom,creditLimit,debtInterestRate,bondRepayment,maxBondRepayment,infillMinLength,monthlyAccounts,quote,recordLine,snapshot,activePhasedProjects,activeEngineeringWorks,realignQuote,realignSegment,type Campaign} from './model';
+import {ERAS,bondRoom,creditLimit,debtInterestRate,bondRepayment,maxBondRepayment,infillMinLength,monthlyAccounts,quote,recordLine,snapshot,activePhasedProjects,activeEngineeringWorks,realignQuote,realignSegment,applyNetworkFares,type Campaign} from './model';
 import {hasDraftContent,loadSlot,resumeConstruction,saveSlot,showNetwork,useCampaign} from './state';
 import {AtlasDispatch,FareSettings,TodInvestment} from './AtlasDispatch';
+import {computeCivicSatisfaction,civicRating} from './civic';
 import {cityPulse,selectNetworkIncident,type NetworkIncident} from './pulses';
 import {EngineeringAction,queueEngineeringWork} from './EngineeringAction';
-import {defaultSchedule,lineSchedule,type Schedule} from '../simulation/types';
+import {defaultSchedule,lineSchedule,type Schedule,type FarePolicy,type Snapshot} from '../simulation/types';
 import {corridorTitle,corridorDemand} from '../simulation/corridors';
 import type {Corridor} from '../simulation/types';
 import {journeyEstimate,lineStats} from './atlasStats';
@@ -122,12 +123,26 @@ function LiveMetrics({open,onCongestion,onProjects}:{open:()=>void;onProjects:()
     onClick={()=>onCongestion(bottleneck!.id,bottleneck!.position)}><TriangleAlert size={15}/><span>高峰拥堵告警<small>{bottleneck.name} · {bottleneck.people.toLocaleString()} 人</small></span></button>}
  </div>;
 }
+function CivicSummary({game,snapshot}:{game:Campaign;snapshot:Snapshot|null}){
+ const result=computeCivicSatisfaction(game,snapshot);
+ const score=game.civicScore??result.score;
+ const {rating,creditMultiplier}=civicRating(score);
+ const display=(value:number|undefined)=>value===undefined?'待观测':value.toFixed(0)+'%';
+ return <section className="atlas-civic" data-testid="civic-satisfaction" aria-label="市民满意度与授信">
+  <div><b>市民满意度 {score} · {rating}</b><strong data-testid="civic-credit-multiplier">授信 ×{(game.civicScore===undefined?1:creditMultiplier).toFixed(2)}</strong></div>
+  <small>增长极 {result.covered}/{result.total} · 准点 {display(result.punctuality)} · 留住客流 {display(result.retention)}</small>
+  {game.civicScore===undefined&&<small>授信在首次运营结算后调整</small>}
+ </section>;
+}
+
 function Finance({game}:{game:Campaign}){
- const [policy,setPolicy]=useState(()=>{
-  const line=game.network.lines[0];
-  const {fareMode,fare,perKm}=game.schedules.find(s=>s.lineId===line?.id)||defaultSchedule('');
-  return {fareMode,fare,perKm};
+ const [policy,setPolicy]=useState<FarePolicy>(()=>{
+  const line=game.network.lines.find(line=>line.formation!=='IC');
+  const {fareMode,fare,perKm,peakFareFactor=1,offPeakDiscount=1}=line?lineSchedule(line,game.schedules):defaultSchedule('');
+  return {fareMode,fare,perKm,peakFareFactor,offPeakDiscount};
  });
+ const [retainIntercity,setRetainIntercity]=useState(true);
+ const sample=useOperations(o=>o.snapshot);
  const [applied,setApplied]=useState(false);
  const [repaymentNotice,setRepaymentNotice]=useState('');
  const values=useOperations(useShallow(o=>monthlyAccounts(game,o.snapshot?.stationTraffic||{},estimatedDailyAccounts())));
@@ -140,6 +155,7 @@ function Finance({game}:{game:Campaign}){
  const rows=[['票款',values.fare],['牵引电费',values.energy],['车站车辆运维',values.maintenance],
   ['城建债月息',values.interest],['TOD 物业反哺',values.tod],['预计月净收支',values.net]] as const;
  return <><h3>{game.infinite?'无限资金':yuan(game.cash)}</h3>
+  <CivicSummary game={game} snapshot={sample}/>
   {(!game.infinite||game.debt>0)&&<><p>城建债授信 · 已用 {yuan(game.debt)} / {yuan(limit)}</p>
    <progress aria-label="城建债授信已用" max={limit} value={game.debt}/>
    <p>剩余 {yuan(room)} · 当前年利率 {(debtInterestRate(game)*100).toFixed(1)}%</p>
@@ -158,18 +174,14 @@ function Finance({game}:{game:Campaign}){
    {!game.infinite&&room<100&&<small>采用顺路高架降低造价，或开发 TOD 扩大授信。</small>}
   </>}
   <h3>全网统一票价</h3>
-  <FareSettings value={policy} apply={patch=>{setPolicy({...policy,...patch});setApplied(false);}}/>
-  <button disabled={!game.network.lines.length} onClick={()=>{
-   useCampaign.getState().dispatch(c=>{
-    const schedules=new Map(c.schedules.map(s=>[s.lineId,s]));
-    for(const line of c.network.lines)schedules.set(line.id,{
-     ...lineSchedule(line),...schedules.get(line.id),...policy
-    });
-    c.schedules=[...schedules.values()];
-   });
+  <label className="atlas-fare-protection"><input type="checkbox" checked={retainIntercity}
+   onChange={e=>{setRetainIntercity(e.target.checked);setApplied(false);}}/>保留 IC 城际专线独立票价</label>
+  <FareSettings value={policy} allowIntercity={!retainIntercity} apply={patch=>{setPolicy({...policy,...patch});setApplied(false);}}/>
+  <button disabled={!game.network.lines.some(line=>!retainIntercity||line.formation!=='IC')} onClick={()=>{
+   useCampaign.getState().dispatch(c=>applyNetworkFares(c,policy,retainIntercity));
    setApplied(!useCampaign.getState().error);
   }}>应用到全部运营线路</button>
-  {applied&&<small role="status">已统一全网票价。各线仍可独立设价。</small>}
+  {applied&&<small role="status">{retainIntercity?'已应用至地铁线路，IC 城际票价保留。':'已统一全网票价。'}</small>}
   <h3>预计月度经营收支</h3>
   {rows.map(([label,amount])=><p className="atlas-ledger" key={label} title={label==='票款'?'开班时结合已选轨道行程与实际登车票款估算，90 分钟后仅使用实收样本。':undefined}><span>{label}</span><b>{signed(amount)}</b></p>)}
   <h3>近期流水</h3>
@@ -302,8 +314,8 @@ function BuildRibbon({openLine,onNotice}:{openLine:()=>void;onNotice:(message:st
 
 function FinaleCard({game,onContinue,onMenu}:{game:Campaign;onContinue:()=>void;onMenu:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
+ const [sample]=useState(()=>useOperations.getState().snapshot);
  const [result]=useState(()=>{
-  const sample=useOperations.getState().snapshot;
   const {stations,meters}=lineStats(game.network.lines);
   const medals=mandateMedals(game.mandates!);
   const net=monthlyAccounts(game,sample?.stationTraffic||{},estimatedDailyAccounts()).net;
@@ -322,6 +334,7 @@ function FinaleCard({game,onContinue,onMenu}:{game:Campaign;onContinue:()=>void;
    <div><dt>预计月净收支</dt><dd>{signed(result.net)}</dd></div>
    <div><dt>城建债占授信比</dt><dd>{result.debt.toFixed(1)}%</dd></div>
   </dl>
+  <CivicSummary game={game} snapshot={sample}/>
   <div className="atlas-finale-medals" aria-label="已获星级">
    <span className="atlas-grade grade-1">铜星 {result.medals.bronze}</span>
    <span className="atlas-grade grade-2">银星 {result.medals.silver}</span>

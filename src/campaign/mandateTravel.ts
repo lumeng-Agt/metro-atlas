@@ -33,7 +33,7 @@ function service(line:Line,reverse:boolean,express:boolean,schedule:Schedule){
  return {arcs,seconds:arcs.reduce((sum,arc)=>sum+arc.seconds,0)};
 }
 
-function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string>,hubs?:readonly string[],crossPlatforms?:readonly string[]):RailGraph{
+function makeGraph(bp:Blueprint,schedules:readonly Schedule[],inactive:ReadonlySet<string>,hubs?:readonly string[],crossPlatforms?:readonly string[]):RailGraph{
  const graph:RailGraph={stations:[],lines:[],edges:[],loops:[],paidJoints:new Map()};
  const yServices=bp.lines.flatMap(main=>{
   const cfg=lineSchedule(main,schedules),service=cfg.yService;
@@ -101,6 +101,42 @@ function makeGraph(bp:Blueprint,schedules:Schedule[],inactive:ReadonlySet<string
   graph.edges[to].push({to:from,via:[from],seconds,transfer:true,paid});
  }
  return graph;
+}
+
+const reachCache=new WeakMap<Blueprint,{signature:string;counts:Map<string,number>}>();
+/** Running and transfer times from each operating station, bounded at 30 minutes. */
+export function reachableStationsIn30Min(bp:Blueprint,schedules:readonly Schedule[]=[],hubs?:readonly string[],
+ crossPlatforms?:readonly string[]):Map<string,number>{
+ const signature=JSON.stringify([schedules.map(({lineId,cars,purchased,express,expressStops,through,yService,shortTurn,shortTurnStart,peak,normal,low})=>
+  [lineId,cars,purchased>0,express,expressStops,through,yService,shortTurn,shortTurnStart,peak,normal,low]),hubs,crossPlatforms]);
+ const cached=reachCache.get(bp);
+ if(cached?.signature===signature)return cached.counts;
+ const graph=makeGraph(bp,schedules,new Set(),hubs,crossPlatforms),n=graph.stations.length;
+ const counts=new Map<string,number>();
+ for(const [start,station] of graph.stations.entries()){
+  const costs=new Float64Array(n*2).fill(Infinity);
+  const pending=new Set([start*2]),reached=new Set<number>();
+  costs[start*2]=0;
+  while(pending.size){
+   let best=-1;
+   for(const state of pending)if(best<0||costs[state]<costs[best])best=state;
+   pending.delete(best);
+   const from=Math.floor(best/2);
+   for(const edge of graph.edges[from]){
+    const seconds=costs[best]+edge.seconds;
+    if(seconds>1800)continue;
+    const onRail=best%2===1||!edge.transfer||!!edge.paid;
+    if(onRail&&edge.to!==start)reached.add(edge.to);
+    if(edge.endpointOnly&&best!==start*2)continue;
+    const next=edge.to*2+Number(onRail);
+    if(seconds>=costs[next])continue;
+    costs[next]=seconds;pending.add(next);
+   }
+  }
+  counts.set(station.id,reached.size);
+ }
+ reachCache.set(bp,{signature,counts});
+ return counts;
 }
 
 function targetZones(graph:RailGraph,targets:HistoryStation[]){

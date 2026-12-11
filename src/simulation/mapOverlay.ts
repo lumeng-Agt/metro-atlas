@@ -1,3 +1,4 @@
+import {formatFareReceipt} from './formatFare';
 import {paintTrain,screenPath,nearestPathDistance,type ScreenPath} from './trainSprites';
 import {isAtlasCampaign} from '../campaign/state';
 import {activeEngineeringWorks,activePhasedProjects,projectInstallment} from '../campaign/model';
@@ -13,7 +14,7 @@ import type {Blueprint,HistoryData,Line,Point,Segment} from '../types';
 type ScreenPoint={x:number;y:number};
 type MapLabel={text:string;x:number;y:number;width:number;height:number};
 type WorkMarker={lineId:string;head:ScreenPoint;fraction:number;text:string;width:number};
-declare global {interface Window {__SZ_WORK_MARKERS?:WorkMarker[];__SZ_OD_LABELS?:MapLabel[];__SZ_UPGRADE_LABELS?:MapLabel[]}}
+declare global {interface Window {__SZ_WORK_MARKERS?:WorkMarker[];__SZ_OD_LABELS?:MapLabel[];__SZ_UPGRADE_LABELS?:MapLabel[];__SZ_FARE_RIPPLES?:{label:string;raw:number}[]}}
 
 const alignments=new WeakMap<Line,{points:Point[];chainage:number[]}>();
 function alignment(line:Line){
@@ -114,7 +115,7 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  const unsubscribe=useOperations.subscribe((s,p)=>{visualDirty=true;if(s.coverage!==p.coverage||s.layer!==p.layer||s.enabled!==p.enabled)coverage();});
  const animate=(now:number)=>{frame=requestAnimationFrame(animate);if(document.hidden)return;const o=useOperations.getState(),snap=currentSnapshot,bp=currentSnapshotBlueprint;if(!snap||!bp||useCampaign.getState().menu){ctx.clearRect(0,0,canvas.width,canvas.height);return;}if(!o.speed&&!visualDirty&&lastDrawSnapshot===snap)return;visualDirty=false;lastDrawSnapshot=snap;const w=map.getContainer().clientWidth,h=map.getContainer().clientHeight,ratio=devicePixelRatio;if(canvas.width!==w*ratio||canvas.height!==h*ratio){canvas.width=w*ratio;canvas.height=h*ratio;canvas.style.width=w+'px';canvas.style.height=h+'px';}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   caption?.classList.toggle('caption-hidden',o.enabled||o.layer!=='none'||useStore.getState().tool!=='select'||useStore.getState().ghost||map.getZoom()>12.1);
-  if(window.__SZ_PERF){window.__SZ_WORK_MARKERS=[];window.__SZ_OD_LABELS=[];window.__SZ_UPGRADE_LABELS=[];}
+  if(window.__SZ_PERF){window.__SZ_WORK_MARKERS=[];window.__SZ_OD_LABELS=[];window.__SZ_UPGRADE_LABELS=[];window.__SZ_FARE_RIPPLES=[];}
   const {game,clockProgress}=useCampaign.getState();
   if(game)for(const project of activePhasedProjects(game)){
    const funded=game.infinite||game.cash+1e-9>=projectInstallment(project);
@@ -190,7 +191,8 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
     const st=activeStations.find(s=>s.id===entry.event.station);if(!st)continue;
     const v=map.project(st.point);if(v.x<0||v.x>w||v.y<0||v.y>h)continue;
     const f=age/1300;ctx.globalAlpha=1-f;ctx.strokeStyle=st.color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(v.x,v.y,8+25*f,0,Math.PI*2);ctx.stroke();
-    if(entry.event.people){ctx.fillStyle=useStore.getState().theme==='light'?'#235d47':'#ceefd3';ctx.font='600 12px Metro Sans';ctx.fillText('+'+entry.event.people+'人 · +¥'+entry.event.fare,v.x+10,v.y-18-17*f);}ctx.globalAlpha=1;
+    if(entry.event.people){ctx.fillStyle=useStore.getState().theme==='light'?'#235d47':'#ceefd3';ctx.font='600 12px Metro Sans';const label='+'+entry.event.people+'人 · +¥'+formatFareReceipt(entry.event.fare);ctx.fillText(label,v.x+10,v.y-18-17*f);
+     if(window.__SZ_PERF)window.__SZ_FARE_RIPPLES?.push({label,raw:entry.event.fare});}ctx.globalAlpha=1;
   }
   if(map.getZoom()>=13.2){
    const batch=new Path2D();

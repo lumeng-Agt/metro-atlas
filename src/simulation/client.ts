@@ -1,6 +1,7 @@
 import {evaluateObjectives} from '../campaign/objectives';
 import {dailyAccountsFromSnapshot} from './accounts';
 export {MACRO_RIDER_SCALE} from './accounts';
+import {computeCivicSatisfaction} from '../campaign/civic';
 import {isActiveWork} from '../engineeringWork';
 import {clockStep} from '../intuitive';
 import {useCampaign,operativeBlueprint,settleMandateTraffic,isAtlasCampaign} from '../campaign/state';
@@ -35,6 +36,10 @@ function settleWorld(s:Snapshot){const delta=Math.max(0,s.time-((s.revision===cl
     prior.peakQueue!==incident.peakQueue||prior.bypassed!==incident.bypassed||prior.managed!==incident.managed)){
   const latest=useCampaign.getState().game!;
   useCampaign.setState({game:{...latest,incidentObs:incident}});
+ }
+ if(isAtlasCampaign()&&s.stats.generated>0&&s.lines.some(line=>line.trains>0&&!line.error)){
+  const latest=useCampaign.getState().game!,score=computeCivicSatisfaction(latest,s).score;
+  if(latest.civicScore!==score)useCampaign.setState({game:{...latest,civicScore:score}});
  }
  const next=clockStep(g.clockProgress,delta);for(let i=0;i<next.months;i++)g.advance();if(next.months){const current=useCampaign.getState().game!;useCampaign.setState({game:{...current,clockProgress:next.progress},clockProgress:next.progress});}else useCampaign.setState({clockProgress:next.progress});}
 export let previousSnapshot:Snapshot|null=null,currentSnapshot:Snapshot|null=null,currentSnapshotBlueprint:Blueprint|null=null,snapshotAt=0,snapshotInterval=160;

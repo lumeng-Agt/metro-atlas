@@ -183,7 +183,8 @@
 .engineering-action [role=group] button{display:grid;text-align:left;gap:2px;line-height:1.25}
 .engineering-action [role=group] small{font-size:11px}
 .dispatch-incident{display:grid;gap:4px;color:var(--atlas-warn,#a65127);font-size:12px}
-.atlas-dispatch{max-height:min(350px,calc(100vh - 201px));overflow:auto;gap:7px;scroll-padding-top:42px}
+.atlas-dispatch{grid-template-columns:minmax(0,1fr);max-height:min(350px,calc(100vh - 201px));overflow:hidden auto;gap:7px;scroll-padding-top:42px}
+.atlas-dispatch>*{min-width:0}
 .atlas-dispatch>header{position:sticky;top:-13px;z-index:1;background:var(--atlas-paper);padding:10px 0 4px;margin-top:-10px}
 .dispatch-storage{font-variant-numeric:tabular-nums}
 .dispatch-tod,.dispatch-depots[open]{display:grid;gap:4px}
@@ -196,6 +197,17 @@
 
 .dispatch-fares,.dispatch-service[open],.dispatch-service>div{display:grid;gap:5px}
 .dispatch-fares,.dispatch-service{font-size:12px}
+.dispatch-fare-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.dispatch-fares .dispatch-fare-times label{display:grid;gap:3px}
+.dispatch-fares .dispatch-fare-times select{max-width:100%;width:100%}
+.atlas-fare-protection{display:flex;align-items:center;gap:6px;font-size:12px}
+.atlas-fare-protection input{accent-color:var(--atlas-accent)}
+.atlas-civic{display:grid;gap:4px;padding:6px 7px;border:1px solid var(--atlas-edge);border-radius:7px;background:var(--atlas-soft);font-size:12px}
+.atlas-civic>div{display:flex;flex-wrap:wrap;gap:3px 8px;justify-content:space-between}
+.atlas-civic strong,.atlas-tod-value b,.atlas-tod-discount{color:var(--atlas-accent)}
+.atlas-civic small,.atlas-tod-value{font-variant-numeric:tabular-nums}
+.dispatch-tod button span{min-width:0;overflow-wrap:anywhere}
+.atlas-tod-discount{flex:none;margin-left:auto;font-size:10px;white-space:nowrap}
 .dispatch-fares label,.dispatch-service label{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dispatch-fares select,.dispatch-service select{min-width:0;max-width:70%;min-height:29px;background:var(--atlas-soft);border:1px solid var(--atlas-edge);border-radius:6px;padding:3px 6px}
 .dispatch-service>.atlas-list-button{justify-content:flex-start;text-align:left;white-space:normal}

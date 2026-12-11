@@ -1,13 +1,20 @@
 import type {PulseObservation,NetworkIncident,IncidentObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,EngineeringData,Formation,Line,EngineeringWork} from '../types';
 export interface YService {branchId:string;mainStationId:string;branchStationId:string;mainEnd:'start'|'end';ratio:1|2}
-export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string;yService?:YService}
+export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;peakFareFactor?:number;offPeakDiscount?:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string;yService?:YService}
+export type FarePolicy=Pick<Schedule,'fareMode'|'fare'|'perKm'|'peakFareFactor'|'offPeakDiscount'>;
+export function fareFactorsValid(cfg:Pick<Schedule,'peakFareFactor'|'offPeakDiscount'>){
+ const peak=cfg.peakFareFactor??1,offPeak=cfg.offPeakDiscount??1;
+ return (cfg.peakFareFactor===undefined||Number.isFinite(cfg.peakFareFactor))&&peak>=1&&peak<=2&&
+  (cfg.offPeakDiscount===undefined||Number.isFinite(cfg.offPeakDiscount))&&offPeak>=.5&&offPeak<=1;
+}
 export const defaultSchedule=(lineId:string):Schedule=>({lineId,peak:150,normal:300,low:480,cars:6,purchased:6,fare:2,perKm:.24,fareMode:'distance',shortTurn:'',express:false,through:''});
 export const TRAIN_PRICE = .35;
 export const trainPrice=(cars:number,formation?:Formation)=>formation==='IC'?.55:cars===4?TRAIN_PRICE*4/6:TRAIN_PRICE;
 export const trainCapacity=(formation:Formation,cars:number)=>cars*(formation==='6B'?240:310);
 export const lineSchedule=(line:Line,schedules:readonly Schedule[]=[]):Schedule=>({
  ...defaultSchedule(line.id),cars:line.formation==='4A'?4:line.formation==='8A'||line.formation==='IC'?8:6,
+ ...(line.formation==='IC'&&{fare:5,perKm:.32}),
  ...schedules.find(schedule=>schedule.lineId===line.id),
 });
 export const TOD_TIERS = {

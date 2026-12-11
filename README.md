@@ -1,10 +1,16 @@
-# 造一座地铁：深圳 · v3.8.0
+# 造一座地铁：深圳 · v3.9.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.8.0/`，完整解压 `ShenzhenSubwayBuilder-v3.8.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.9.0/`，完整解压 `ShenzhenSubwayBuilder-v3.9.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.9.0 轨交经济与民生双轨
+
+- TOD 租金随换乘质量和 30 分钟可达站数变动。新办物业在投运后首 6 个月或当代新兴增长极 900 米内享早鸟 8 折。历史接管物业按接管时的溢价作为租约基准，后续线网改善影响实际租金。
+- 高峰可加价 20% 或 40%，其他时段可用 85 折或 7 折。分时价格同时影响乘客选择和实收。IC 新线默认 ¥5 起、¥0.32/km，可独立设为 ¥6 或 ¥8 起。全网统一票价默认保留 IC 定价。
+- 资金账本与总评显示市民满意度。增长极在运营站 800 米内即计入覆盖，覆盖占总分 50%，准点和防拥挤流失各占 25%。75 分及以上授信 ×1.15，50–74 分 ×1.00，低于 50 分 ×0.90。
 
 ## v3.8.0 运营不是挂机
 
@@ -75,10 +81,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v38
+npm run verify:v39
 ```
 
-[实机截图](docs/screenshots/v3.8/) · [Electron 离线验证报告](docs/screenshots/v3.8/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.9/) · [Electron 离线验证报告](docs/screenshots/v3.9/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 

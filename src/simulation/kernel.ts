@@ -5,7 +5,7 @@ import {ALL_HOTSPOTS} from '../cityData';
 import {cityPulse,inPulseZone,pulseStation,selectNetworkIncident,incidentShortTurn,type CityPulse,type PulseObservation,type NetworkIncident,type IncidentObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,Station,Line,EngineeringData,Method,EngineeringWork} from '../types';
 import {curve,distance,depotCapacity,pathLength,offset,isLoop,paidTransfers,transferKey,evaluateSegment} from '../engine';
-import {lineSchedule,trainCapacity,type Schedule,type YService,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle,TOD_TIERS,type TodCatchment,type StationDiagnostic} from './types';
+import {lineSchedule,trainCapacity,fareFactorsValid,type Schedule,type YService,type Stats,type Citizen,type Leg,type Phase,type Snapshot,type IsoCircle,TOD_TIERS,type TodCatchment,type StationDiagnostic} from './types';
 import {MACRO_RIDER_SCALE,monthlyLineNet,type LineAccountSample} from './accounts';
 import {namedCorridors,tripPlaces,type TripPlaces} from './corridors';
 import {DIAGNOSTIC_QUEUE} from './diagnostics';
@@ -69,6 +69,10 @@ export function shortTurnBounds(line:Line,s:Schedule){
 export const hasTurnback=(station:Station)=>['turnback','double'].includes(station.trackwork);
 export const lineStorageSlots=(bp:Blueprint,line:Line)=>10+bp.depots.reduce((n,d)=>
  n+(line.stations.some(s=>s.id===d.connection?.stationId)?depotCapacity(d.polygon):0),0);
+export function timeFareFactor(cfg:Pick<Schedule,'peakFareFactor'|'offPeakDiscount'>,timeSeconds:number){
+ const hour=(timeSeconds/3600)%24;
+ return hour>=7&&hour<9||hour>=17&&hour<20?(cfg.peakFareFactor??1):(cfg.offPeakDiscount??1);
+}
 export function dwellTime(queue:number,capacity:number){return queue<=capacity?25:Math.min(90,50+40*(queue/capacity-1));}
 export function scheduleError(bp:Blueprint,line:Line,s:Schedule,schedules:readonly Schedule[]=[]){
  if(s.shortTurn){
@@ -94,6 +98,7 @@ export function scheduleError(bp:Blueprint,line:Line,s:Schedule,schedules:readon
   if(!['start','end'].includes(service.mainEnd)||![1,2].includes(service.ratio))return 'Y 字直通端或发车比例无效';
  }
  if(![s.peak,s.normal,s.low].every(x=>Number.isFinite(x)&&x>=30&&x<=3600)||!Number.isInteger(s.purchased)||s.purchased<0||s.purchased>300||![4,6,8].includes(s.cars)||![s.fare,s.perKm].every(x=>Number.isFinite(x)&&x>=0&&x<=100))return '发车间隔 30–3600 秒，车辆 0–300 列，票价不可为负';
+ if(!fareFactorsValid(s))return '高峰票价倍率须在 1–2，低谷折扣须在 0.5–1';
  if(!fits(line,s.cars))return '编组长度超过本站台有效长度';
  return '';
 }
@@ -114,6 +119,7 @@ export class Simulation {
  private incidentStops:number[]=[];
  private calendarMonth?:number;
  private splitGroupSeq=-1;
+ private hasTimedFares=false;
  private growthEnd=0;
  private growthSequence=0;
  private lineAccounts:LineAccountSample[]=[];
@@ -127,6 +133,7 @@ export class Simulation {
  constructor(public bp:Blueprint,buildings:BuildingBox[],public year:number,public revision=0,schedules:Schedule[]=[],public roads:EngineeringData['roads']=[],tod:(TodCatchment|Point)[]=[],pulseMonth?:number,private demandScale=1,hubs?:readonly string[],crossPlatforms?:readonly string[],works:readonly EngineeringWork[]=[],stationTenure?:Readonly<Record<string,number>>){
   bp.lines.forEach((l,i)=>l.stations.forEach(s=>{this.stations.push(s);this.stationLines.push(i);}));this.queues=this.stations.map(()=>[]);
   this.schedules=bp.lines.map(l=>lineSchedule(l,schedules));this.errors=bp.lines.map((l,i)=>scheduleError(bp,l,this.schedules[i],this.schedules));
+  this.hasTimedFares=this.schedules.some(s=>(s.peakFareFactor??1)!==1||(s.offPeakDiscount??1)!==1);
   this.lineAccounts=bp.lines.map(emptyLineAccount);
   this.slots=bp.lines.map(l=>lineStorageSlots(bp,l));this.peakLoads=bp.lines.map(()=>0);this.nextDepart=bp.lines.map(()=>this.time);this.departures=bp.lines.map(()=>0);
   const index=new Map(this.stations.map((s,i)=>[s.id,i]));
@@ -361,12 +368,12 @@ export class Simulation {
    weight,congestionPenalty:0,path:r.path,access:a.d/1.25+60,egress:z.d/1.25,ground:this.groundTime(origin,destination),rail,fare,
    covered:r.path.length>0&&a.d<1800&&z.d<1800});
  }
- fare(path:number[],fares?:number[],owners?:number[]){
+ fare(path:number[],fares?:number[],owners?:number[],time=this.time){
   let sum=0,rounded=0,ticket=-1,km=0;
   const settle=()=>{
    if(ticket<0)return;
    const cfg=this.schedules[ticket];
-   sum+=cfg.fare+(cfg.fareMode==='distance'?Math.ceil(km)*cfg.perKm:0);
+   sum+=(cfg.fare+(cfg.fareMode==='distance'?Math.ceil(km)*cfg.perKm:0))*timeFareFactor(cfg,time);
    const next=Math.ceil(sum*10-1e-9)/10;
    // Round the itinerary as a whole, as before, while charging each ticket at its gate.
    fares?.push(next-rounded);owners?.push(ticket);
@@ -400,7 +407,21 @@ export class Simulation {
   }
  }
  private spawnCohort(i:number,id:number,refresh:boolean){
-  const p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin),z=this.nearest(p.destination);if(refresh){const path=this.route(r.i,z.i);p.path=path.path;p.rail=r.d/1.25+z.d/1.25+path.cost+this.fare(p.path)*120;p.covered=p.path.length>0&&r.d<1800&&z.d<1800;p.fare=this.fare(p.path);p.baseRail=p.rail-this.windDelay(p.path);}p.ground=this.groundTime(p.origin,p.destination);const threshold=p.ground*(1+(i%7)*.025);
+  const p=this.pops[i],n=Math.max(1,Math.round(p.weight*this.demandScale*(p.pulseWeight??1))),r=this.nearest(p.origin);
+  if(refresh){
+   const z=this.nearest(p.destination),route=this.route(r.i,z.i);
+   p.path=route.path;p.fare=this.fare(p.path);
+   p.rail=r.d/1.25+z.d/1.25+route.cost+p.fare*120;
+   p.covered=p.path.length>0&&r.d<1800&&z.d<1800;
+   p.baseRail=p.rail-this.windDelay(p.path);
+  }else if(this.hasTimedFares&&p.covered){
+   const fare=this.fare(p.path),change=(fare-p.fare)*120;
+   p.rail+=change;
+   if(p.baseRail!==undefined)p.baseRail+=change;
+   p.fare=fare;
+  }
+  p.ground=this.groundTime(p.origin,p.destination);
+  const threshold=p.ground*(1+(i%7)*.025);
   const wouldRide=p.covered&&p.rail<threshold;
   const queue=this.queues[r.i];
   // A corridor with an empty origin platform can recover riders after sustained relief.

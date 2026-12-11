@@ -7,45 +7,66 @@ import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,CROSS_PLATF
 import {distance,transferStatus,TRACKS,depotCapacity,isLoop,curve,isCurveBottleneck} from '../engine';
 import {lineStorageSlots,throughJunction,scheduledExpressStop,yJunctions} from '../simulation/kernel';
 import {congestionCause} from '../simulation/diagnostics';
-import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type TodTier,type YService,type LineStats,type StationDiagnostic} from '../simulation/types';
+import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type FarePolicy,type TodTier,type YService,type LineStats,type StationDiagnostic} from '../simulation/types';
 import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine,upgradeHub,realignQuote,realignSegment,realignLineCurves,upgradeCrossPlatform,restoreWorkTurnback} from './model';
+import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,todValuation,todDiscountQuote,setThrough,setShortTurn,setExpress,setYService,splitLine,upgradeHub,realignQuote,realignSegment,realignLineCurves,upgradeCrossPlatform,restoreWorkTurnback} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
  const traffic=useOperations(o=>o.snapshot?.stationTraffic);
  const existing=game.tod.find(t=>t.stationId===id);
- return <section className="dispatch-tod" aria-label="轨道加物业 TOD">
-  <small>TOD 物业{existing?' · 月收益 ¥'+todMonthlyIncome(game.network,existing,traffic||{}).toFixed(2)+' 亿':''}</small>
+ const {reachable,transferKind,transferBonus,reachBonus,multiplier}=todValuation(game.network,{stationId:id},game);
+ return <section className="dispatch-tod" aria-label="轨道加物业 TOD" data-testid="tod-investment">
+  <small>TOD 物业{existing?' · 月收益 ¥'+todMonthlyIncome(game.network,existing,traffic||{},game).toFixed(2)+' 亿':''}</small>
+  <small className="atlas-tod-value" data-testid="tod-valuation">
+   <b>×{multiplier.toFixed(2)}</b> · {transferKind} +{Math.round(transferBonus*100)}% · 30 分可达 {reachable} 站 +{(reachBonus*100).toFixed(1).replace(/\.0$/,'')}%
+  </small>
+  {existing?.valuationBasis!==undefined&&<small>接管租约已计入 ×{existing.valuationBasis.toFixed(2)} 基准溢价</small>}
   {tiers.map(tier=>{
-   const option=TOD_TIERS[tier],price=option.cost-(existing?.cost||0);
+   const option=TOD_TIERS[tier],{price,regularPrice,earlyBird}=todDiscountQuote(game,id,tier);
    if(price<0)return null;
    return <button key={tier} className="atlas-list-button" disabled={price===0}
-    onClick={()=>useCampaign.getState().tod(id,tier)}>
-    <Building2 size={14}/>{option.label} · {price===0?'已运营':(existing?'补差 ':'')+'¥'+price.toFixed(1)+' 亿'}
+    onClick={()=>useCampaign.getState().tod(id,tier,true)}
+    title={earlyBird?'常规地价 ¥'+regularPrice.toFixed(1)+' 亿':undefined}>
+    <Building2 size={14}/><span>{option.label} · {price===0?'已运营':(existing?'补差 ':'')+'¥'+price.toFixed(1)+' 亿'}</span>
+    {earlyBird&&<small className="atlas-tod-discount">早鸟 8 折</small>}
    </button>;
   })}
  </section>;
 }
 
-type FarePolicy=Pick<Schedule,'fareMode'|'fare'|'perKm'>;
+const peakFares=[[1,'常价'],[1.2,'+20%'],[1.4,'+40%']] as const;
+const offPeakFares=[[1,'原价'],[.85,'85 折'],[.7,'7 折']] as const;
 
-export function FareSettings({value,apply}:{value:FarePolicy;apply:(patch:Partial<FarePolicy>)=>void}){
+function fareFactorOptions(value:number,options:readonly (readonly [number,string])[],discount=false){
+ return [...(options.some(([factor])=>factor===value)?[]:[[value,discount?(value*10).toFixed(1)+' 折':'+'+Math.round((value-1)*100)+'%'] as const]),...options]
+  .map(([factor,label])=><option key={factor} value={factor}>{label}</option>);
+}
+
+export function FareSettings({value,apply,allowIntercity=false}:{value:FarePolicy;apply:(patch:Partial<FarePolicy>)=>void;allowIntercity?:boolean}){
+ const fares=allowIntercity?[2,3,4,5,6,8]:[2,3,4,5];
+ const peakFare=value.peakFareFactor??1,offPeakFare=value.offPeakDiscount??1;
  return <div className="dispatch-fares">
   <label>票制<select aria-label="票制" value={value.fareMode} onChange={e=>apply({fareMode:e.target.value as FarePolicy['fareMode']})}>
    <option value="distance">里程分段计价</option><option value="flat">一票制</option>
   </select></label>
   <label>{value.fareMode==='flat'?'单次票价':'起步价'}
    <select aria-label={value.fareMode==='flat'?'单次票价':'起步价'} value={value.fare} onChange={e=>apply({fare:+e.target.value})}>
-    {(![2,3,4,5].includes(value.fare)?[value.fare,2,3,4,5]:[2,3,4,5]).map(price=><option key={price} value={price}>¥{price}</option>)}
+    {(fares.includes(value.fare)?fares:[value.fare,...fares]).map(price=><option key={price} value={price}>¥{price}</option>)}
    </select>
   </label>
   <label>里程单价<select aria-label="里程单价" disabled={value.fareMode==='flat'} value={value.perKm} onChange={e=>apply({perKm:+e.target.value})}>
    {(![.16,.24,.32].includes(value.perKm)?[value.perKm,.16,.24,.32]:[.16,.24,.32]).map(price=><option key={price} value={price}>¥{price.toFixed(2)} / km</option>)}
   </select></label>
+  <div className="dispatch-fare-times">
+   <label>高峰票价<select aria-label="高峰票价" title="07:00–09:00、17:00–20:00"
+    value={peakFare} onChange={e=>apply({peakFareFactor:+e.target.value})}>{fareFactorOptions(peakFare,peakFares)}</select></label>
+   <label>低谷折扣<select aria-label="低谷折扣" value={offPeakFare}
+    onChange={e=>apply({offPeakDiscount:+e.target.value})}>{fareFactorOptions(offPeakFare,offPeakFares,true)}</select></label>
+  </div>
  </div>;
 }
 
@@ -351,7 +372,7 @@ export function AtlasDispatch({line,station,section,incident,onNotice,onClose}:{
     <YControls line={line} station={station} onNotice={onNotice}/>
     <details className="atlas-targets dispatch-service">
       <summary>票制与运行方式{cfg.express?' · 快车':''}{cfg.shortTurn?' · 小交路':''}</summary>
-      <FareSettings value={cfg} apply={patch}/>
+      <FareSettings value={cfg} apply={patch} allowIntercity={line.formation==='IC'}/>
       {line.stations.length>=3&&<details className="atlas-targets dispatch-service">
        <summary>双端小交路{cfg.shortTurn?' · 运行中':''}</summary>
        <ShortTurnControls key={line.stations[0].id+line.stations.at(-1)!.id} line={line} cfg={cfg}/>
