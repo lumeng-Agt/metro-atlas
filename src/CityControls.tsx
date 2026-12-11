@@ -4,12 +4,12 @@ import {Search,X} from 'lucide-react';
 import {searchPlaces,type Place} from './places';
 import {useStore} from './store';
 import {resumeConstruction,useCampaign} from './campaign/state';
-import {activePhasedProjects,projectInstallment,type Project} from './campaign/model';
+import {activePhasedProjects,activeEngineeringWorks,projectInstallment,type Project} from './campaign/model';
 import {useOperations} from './simulation/client';
 import {lineSchedule,type LineStats} from './simulation/types';
 import {DIAGNOSTIC_QUEUE,rankLines,type LineOrder} from './simulation/diagnostics';
 import {curve,isLoop} from './engine';
-import type {Line,Station} from './types';
+import type {EngineeringWork,Line,Station} from './types';
 import {useRenderSettings} from './rendering';
 export const LINE_COLORS=['#72efd0','#ffb96b','#9da9ff','#ff7b96','#70caff','#d3a5f7'];
 
@@ -69,15 +69,16 @@ function NetworkCard({line,live,stats,onResume,onDispatch}:{
  </article>;
 }
 
-export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch,onProject,onNotice}:{onResume?:()=>void;onDispatch?:(station:Station)=>void;onProject?:(project:Project)=>void;onNotice?:(message:string)=>void}){
+export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch,onProject,onWork,onNotice}:{onResume?:()=>void;onDispatch?:(station:Station)=>void;onProject?:(project:Project)=>void;onWork?:(work:EngineeringWork)=>void;onNotice?:(message:string)=>void}){
  const live=useCampaign(s=>s.game?.network.lines),drafts=useCampaign(s=>s.game?.drafts),bp=useStore(s=>s.blueprint),planning=useCampaign(s=>s.planning);
  const city=useCampaign(s=>s.game),projects=city?activePhasedProjects(city):[];
+ const works=city?activeEngineeringWorks(city):[];
  const sample=useOperations(s=>s.snapshot?.lines),[order,setOrder]=useState<LineOrder>('number');
  const stats=useMemo(()=>new Map(sample?.map(line=>[line.id,line])),[sample]);
  const draft=planning?bp:drafts?.[useCampaign.getState().game?.active||'A'];
  return <div className="network-list">
-  {!!projects.length&&<section className="atlas-projects" aria-label="在建盾构工程">
-   <h3>在建盾构工程 · {projects.length}</h3>
+  {!!(projects.length+works.length)&&<section className="atlas-projects" aria-label="在建工程">
+   <h3>在建工程 · {projects.length+works.length}</h3>
    {projects.map(project=>{
     const remaining=project.cost-project.paid,monthly=projectInstallment(project);
     return <article key={project.id} className="line-card atlas-project" data-testid="phased-project">
@@ -91,6 +92,23 @@ export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch,
        useCampaign.getState().complete(project.id);
        if(!useCampaign.getState().error)onNotice?.(project.name+' · 已结清并通车');
       }}>结清抢工通车 · ¥{remaining.toFixed(1)} 亿</button>
+     </div>
+    </article>;
+   })}
+   {works.map(work=>{
+    const remaining=work.cost-work.paid,monthly=Math.min(work.cost/work.months,remaining);
+    return <article key={work.id} className="line-card atlas-project" data-testid="engineering-work">
+     <div><b>{work.name}</b><small>{work.elapsed}/{work.months} 月</small></div>
+     <small>{work.mode==='night'?'半幅慢行':'封闭抢修'} · 已付 ¥{work.paid.toFixed(2)} / {work.cost.toFixed(2)} 亿</small>
+     <progress aria-label={work.name+'工程进度'} max={work.months} value={work.elapsed}/>
+     <small>月付 ¥{monthly.toFixed(2)} 亿</small>
+     {!city!.infinite&&city!.cash+1e-9<monthly&&<small className="atlas-alert">待补款暂停</small>}
+     <div className="atlas-project-actions">
+      {onWork&&<button onClick={()=>onWork(work)}>定位工地 ↗</button>}
+      <button className="atlas-list-button" disabled={!city!.infinite&&city!.cash+1e-9<remaining} onClick={()=>{
+       useCampaign.getState().completeWork(work.id);
+       if(!useCampaign.getState().error)onNotice?.('改造竣工 · '+work.name);
+      }}>结清抢工竣工 · ¥{remaining.toFixed(2)} 亿</button>
      </div>
     </article>;
    })}

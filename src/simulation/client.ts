@@ -1,6 +1,7 @@
 import {evaluateObjectives} from '../campaign/objectives';
 import {dailyAccountsFromSnapshot} from './accounts';
 export {MACRO_RIDER_SCALE} from './accounts';
+import {isActiveWork} from '../engineeringWork';
 import {clockStep} from '../intuitive';
 import {useCampaign,operativeBlueprint,settleMandateTraffic,isAtlasCampaign} from '../campaign/state';
 import {create} from 'zustand';
@@ -29,6 +30,12 @@ function settleWorld(s:Snapshot){const delta=Math.max(0,s.time-((s.revision===cl
    peakQueue:Math.max(pulse.peakQueue,observed?.peakQueue??0),
    affectedStations:Math.max(pulse.affectedStations,observed?.affectedStations??0)}}});
  }
+ const incident=s.incidentObs,prior=c.incidentObs;
+ if(incident?.month===month&&incident.samples>0&&(prior?.segmentId!==incident.segmentId||prior.samples!==incident.samples||
+    prior.peakQueue!==incident.peakQueue||prior.bypassed!==incident.bypassed||prior.managed!==incident.managed)){
+  const latest=useCampaign.getState().game!;
+  useCampaign.setState({game:{...latest,incidentObs:incident}});
+ }
  const next=clockStep(g.clockProgress,delta);for(let i=0;i<next.months;i++)g.advance();if(next.months){const current=useCampaign.getState().game!;useCampaign.setState({game:{...current,clockProgress:next.progress},clockProgress:next.progress});}else useCampaign.setState({clockProgress:next.progress});}
 export let previousSnapshot:Snapshot|null=null,currentSnapshot:Snapshot|null=null,currentSnapshotBlueprint:Blueprint|null=null,snapshotAt=0,snapshotInterval=160;
 export function send(message:Input){worker?.postMessage(message);}
@@ -36,7 +43,7 @@ export function startSimulation(data:BuildingBox[],roadData:EngineeringData['roa
 let resetTimer:ReturnType<typeof setTimeout>;
 let newWorld=true;
 window.addEventListener?.('sz-city-start',()=>{newWorld=true;clearTimeout(resetTimer);resetTimer=setTimeout(reset,0);});
-function reset(){if(!worker)return;const s=useStore.getState(),previous=runningBlueprint;runningBlueprint=operativeBlueprint();const priorSegments=new Set(previous?.lines.flatMap(l=>l.segments.map(segment=>segment.id)));const openingLines=runningBlueprint.lines.filter(l=>newWorld||!previous?.lines.some(v=>v.id===l.id)&&!l.segments.some(segment=>priorSegments.has(segment.id))).map(l=>l.id);const continueService=!newWorld&&isAtlasCampaign();keepServiceTime=continueService;newWorld=false;revision++;if(!continueService){useOperations.setState({snapshot:null});previousSnapshot=null;currentSnapshot=null;currentSnapshotBlueprint=null;}send({type:'speed',speed:[0,60,120,180,240][useOperations.getState().speed]??useOperations.getState().speed});const c=useCampaign.getState().game;send({type:'init',openingLines,continueService,blueprint:c&&isAtlasCampaign()?resolvedAlignments(runningBlueprint):runningBlueprint,tod:(c?.tod||[]).map(t=>({position:t.position,tier:t.tier})),hubs:c?.hubs,crossPlatforms:c?.crossPlatforms,year:c?.year||Math.max(1998,s.year),pulseMonth:c&&isAtlasCampaign()?c.year*12+c.month:undefined,schedules:useOperations.getState().schedules,revision});const p=useOperations.getState().isoPoint;if(p)send({type:'iso',point:p});}
+function reset(){if(!worker)return;const s=useStore.getState(),previous=runningBlueprint;runningBlueprint=operativeBlueprint();const priorSegments=new Set(previous?.lines.flatMap(l=>l.segments.map(segment=>segment.id)));const openingLines=runningBlueprint.lines.filter(l=>newWorld||!previous?.lines.some(v=>v.id===l.id)&&!l.segments.some(segment=>priorSegments.has(segment.id))).map(l=>l.id);const continueService=!newWorld&&isAtlasCampaign();keepServiceTime=continueService;newWorld=false;revision++;if(!continueService){useOperations.setState({snapshot:null});previousSnapshot=null;currentSnapshot=null;currentSnapshotBlueprint=null;}send({type:'speed',speed:[0,60,120,180,240][useOperations.getState().speed]??useOperations.getState().speed});const c=useCampaign.getState().game;send({type:'init',openingLines,continueService,blueprint:c&&isAtlasCampaign()?resolvedAlignments(runningBlueprint):runningBlueprint,tod:(c?.tod||[]).map(t=>({position:t.position,tier:t.tier})),hubs:c?.hubs,crossPlatforms:c?.crossPlatforms,works:c?.works,stationTenure:c?.stationTenure,incidentObs:c?.incidentObs,year:c?.year||Math.max(1998,s.year),pulseMonth:c&&isAtlasCampaign()?c.year*12+c.month:undefined,schedules:useOperations.getState().schedules,revision});const p=useOperations.getState().isoPoint;if(p)send({type:'iso',point:p});}
 useStore.subscribe((s,p)=>{if(!useCampaign.getState().game&&(s.blueprint!==p.blueprint||s.year!==p.year)){clearTimeout(resetTimer);resetTimer=setTimeout(reset,300);}});
 useOperations.subscribe((s,p)=>{if(s.speed!==p.speed)send({type:'speed',speed:useCampaign.getState().menu?0:([0,60,120,180,240][s.speed]??s.speed)});if(s.schedules!==p.schedules){localStorage.setItem('sz-operations-v2',JSON.stringify(s.schedules));clearTimeout(resetTimer);reset();}});
 export function updateSchedule(lineId:string,patch:Partial<Schedule>){
@@ -49,10 +56,15 @@ export function follow(point?:Point,station?:string){useOperations.setState({fol
 declare global {interface Window {__SZ_OPS?:{state:()=>Operations;set:(p:Partial<Operations>)=>void;send:typeof send;load:(b:Blueprint)=>void;follow:typeof follow};}}
 window.__SZ_OPS={state:useOperations.getState,set:useOperations.setState,send,load:b=>useStore.getState().load(b),follow};
 
+const workSignature=(c:ReturnType<typeof useCampaign.getState>['game'])=>JSON.stringify(c?.works?.filter(isActiveWork).map(work=>work.id)||[]);
+const tenureSignature=(c:ReturnType<typeof useCampaign.getState>['game'])=>JSON.stringify(Object.entries(c?.stationTenure||{})
+ .filter(([,months])=>months>6).map(([id,months])=>[id,Math.min(months,18)]));
+
 setTimeout(()=>useCampaign.subscribe((s,p)=>{
  if(isAtlasCampaign()&&s.game&&(s.game.year!==p.game?.year||s.game.month!==p.game?.month))
   send({type:'pulse',month:s.game.year*12+s.game.month});
- if(s.menu!==p.menu)send({type:'speed',speed:s.menu?0:([0,60,120,180,240][useOperations.getState().speed]??0)});if(s.game?.network!==p.game?.network||JSON.stringify(s.game?.hubs)!==JSON.stringify(p.game?.hubs)||JSON.stringify(s.game?.crossPlatforms)!==JSON.stringify(p.game?.crossPlatforms)||JSON.stringify(s.game?.tod.map(t=>t.id+':'+t.tier))!==JSON.stringify(p.game?.tod.map(t=>t.id+':'+t.tier))||isAtlasCampaign()&&s.game?.year!==p.game?.year){clearTimeout(resetTimer);resetTimer=setTimeout(reset,300);}}));
+ if(s.menu!==p.menu)send({type:'speed',speed:s.menu?0:([0,60,120,180,240][useOperations.getState().speed]??0)});if(s.game?.network!==p.game?.network||s.game?.works!==p.game?.works&&workSignature(s.game)!==workSignature(p.game)||
+    s.game?.stationTenure!==p.game?.stationTenure&&tenureSignature(s.game)!==tenureSignature(p.game)||JSON.stringify(s.game?.hubs)!==JSON.stringify(p.game?.hubs)||JSON.stringify(s.game?.crossPlatforms)!==JSON.stringify(p.game?.crossPlatforms)||JSON.stringify(s.game?.tod.map(t=>t.id+':'+t.tier))!==JSON.stringify(p.game?.tod.map(t=>t.id+':'+t.tier))||isAtlasCampaign()&&s.game?.year!==p.game?.year){clearTimeout(resetTimer);resetTimer=setTimeout(reset,300);}}));
 
 export function estimatedDailyAccounts(){
  const c=useCampaign.getState().game;

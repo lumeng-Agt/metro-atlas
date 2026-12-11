@@ -17,6 +17,7 @@
 .atlas-clock button{min-width:29px;border-radius:30px;padding-inline:5px;gap:4px}
 .atlas-time-steps{display:flex;border-left:1px solid var(--atlas-edge);padding-inline:1px}
 .atlas-time-steps button{padding-inline:5px}
+.atlas-clock .atlas-incident-pill{border-left:1px solid var(--atlas-edge);border-radius:6px;color:var(--atlas-warn,#a65127);font-size:11px;white-space:nowrap;max-width:135px;overflow:hidden}
 .atlas-clock .atlas-next{border-left:1px solid var(--atlas-edge);border-radius:6px;padding-left:6px}
 .atlas-live{gap:8px;padding:3px 8px;font-variant-numeric:tabular-nums}
 .atlas-live>div,.atlas-live>button{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px;text-align:left}
@@ -177,7 +178,12 @@
 .atlas-mandate{gap:5px;padding:10px 13px;width:260px}
 .atlas-mandate-building{gap:4px;padding:8px 10px;width:232px}
 .atlas-mandate-building h2{font-size:16px}
-.atlas-dispatch{max-height:min(380px,calc(100vh - 201px));overflow:auto;gap:7px;scroll-padding-top:42px}
+.engineering-action{display:grid;gap:4px;min-width:0}
+.engineering-action [role=group]{display:grid;gap:4px;border-left:2px solid var(--atlas-edge);padding-left:6px}
+.engineering-action [role=group] button{display:grid;text-align:left;gap:2px;line-height:1.25}
+.engineering-action [role=group] small{font-size:11px}
+.dispatch-incident{display:grid;gap:4px;color:var(--atlas-warn,#a65127);font-size:12px}
+.atlas-dispatch{max-height:min(350px,calc(100vh - 201px));overflow:auto;gap:7px;scroll-padding-top:42px}
 .atlas-dispatch>header{position:sticky;top:-13px;z-index:1;background:var(--atlas-paper);padding:10px 0 4px;margin-top:-10px}
 .dispatch-storage{font-variant-numeric:tabular-nums}
 .dispatch-tod,.dispatch-depots[open]{display:grid;gap:4px}

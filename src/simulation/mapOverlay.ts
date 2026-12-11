@@ -1,6 +1,6 @@
 import {paintTrain,screenPath,nearestPathDistance,type ScreenPath} from './trainSprites';
 import {isAtlasCampaign} from '../campaign/state';
-import {activePhasedProjects,projectInstallment} from '../campaign/model';
+import {activeEngineeringWorks,activePhasedProjects,projectInstallment} from '../campaign/model';
 import {corridorPoint,corridorTitle,corridorDemand} from './corridors';
 import {cityBuildingColor} from '../livingCity';
 import type {Map as MLMap,GeoJSONSource} from 'maplibre-gl';
@@ -9,11 +9,11 @@ import {useOperations,currentSnapshot,currentSnapshotBlueprint,previousSnapshot,
 import {useStore} from '../store';
 import {useCampaign} from '../campaign/state';
 import {offset,curve,nearbyBuildings,distance,isLoop} from '../engine';
-import type {Blueprint,HistoryData,Line,Point} from '../types';
+import type {Blueprint,HistoryData,Line,Point,Segment} from '../types';
 type ScreenPoint={x:number;y:number};
 type MapLabel={text:string;x:number;y:number;width:number;height:number};
 type WorkMarker={lineId:string;head:ScreenPoint;fraction:number;text:string;width:number};
-declare global {interface Window {__SZ_WORK_MARKERS?:WorkMarker[];__SZ_OD_LABELS?:MapLabel[]}}
+declare global {interface Window {__SZ_WORK_MARKERS?:WorkMarker[];__SZ_OD_LABELS?:MapLabel[];__SZ_UPGRADE_LABELS?:MapLabel[]}}
 
 const alignments=new WeakMap<Line,{points:Point[];chainage:number[]}>();
 function alignment(line:Line){
@@ -53,6 +53,40 @@ function drawConstruction(map:MLMap,ctx:CanvasRenderingContext2D,line:Line,fract
  if(window.__SZ_PERF)window.__SZ_WORK_MARKERS?.push({lineId:line.id,head,fraction,text,width});
 }
 
+const restrictedPaths=new WeakMap<Segment,Point[]>();
+function drawRestriction(map:MLMap,ctx:CanvasRenderingContext2D,line:Line,segment:Segment,kind:'night'|'closure'|'incident',
+ now:number,w:number,h:number,label?:string){
+ let points=restrictedPaths.get(segment);
+ if(!points){points=curve(line,segment).points.filter((_,i)=>i%4===0);restrictedPaths.set(segment,points);}
+ const screen=points.map(point=>map.project(point));
+ const path=new Path2D();
+ screen.forEach(({x,y},i)=>i?path.lineTo(x,y):path.moveTo(x,y));
+ const color=kind==='closure'?'#ff8178':'#ffd183';
+ ctx.save();
+ ctx.strokeStyle=color;ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.setLineDash(kind==='night'?[7,5]:[8,5]);
+ if(kind==='night'){
+  ctx.lineWidth=2;
+  for(const dy of [-2.5,2.5]){ctx.save();ctx.translate(0,dy);ctx.stroke(path);ctx.restore();}
+ }else{
+  ctx.globalAlpha=.63+.24*Math.sin(now/220);
+  ctx.lineWidth=kind==='closure'?7:5;ctx.stroke(path);ctx.globalAlpha=1;
+ }
+ const mid=screen[Math.floor(screen.length/2)];
+ if(label&&mid){
+  ctx.font='600 11px Metro Sans';
+  const width=ctx.measureText(label).width+16,height=20,x=mid.x,y=mid.y-20;
+  if(x>=width/2&&x<=w-width/2&&y>=78&&y<=h-105){
+   ctx.fillStyle='#281e20';ctx.lineWidth=1;ctx.setLineDash([]);
+   ctx.beginPath();ctx.roundRect(x-width/2,y-height/2,width,height,5);ctx.fill();ctx.stroke();
+   ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x,y);
+   if(window.__SZ_PERF)window.__SZ_UPGRADE_LABELS?.push({text:label,width,height,x,y});
+   ctx.restore();return true;
+  }
+ }
+ ctx.restore();return false;
+}
+
 const fc=(features:Feature[]):FeatureCollection=>({type:'FeatureCollection',features});
 export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  const canvas=document.createElement('canvas');canvas.className='simulation-canvas';map.getContainer().appendChild(canvas);const ctx=canvas.getContext('2d')!;
@@ -76,11 +110,11 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  const stopTrain=()=>{trainFollow=null;};window.addEventListener('sz-stop-train',stopTrain);
  const data=(id:string,features:Feature[])=>(map.getSource(id) as GeoJSONSource).setData(fc(features));
  const coverage=()=>{const o=useOperations.getState();if(isAtlasCampaign())return;if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-opacity',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?.8:.43);if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?['case',['in',['get','id'],['literal',[...o.coverage]]],'#ffcb77','#607b8a']:useStore.getState().cityColors?cityBuildingColor(useStore.getState().year):useStore.getState().theme==='dark'?'#c5dce6':'#e5dfd3');};
- const unsubCampaign=useCampaign.subscribe((s,p)=>{if(s.game?.projects!==p.game?.projects||s.game?.cash!==p.game?.cash||s.menu!==p.menu)invalidate();});
+ const unsubCampaign=useCampaign.subscribe((s,p)=>{if(s.game?.projects!==p.game?.projects||s.game?.works!==p.game?.works||s.game?.cash!==p.game?.cash||s.menu!==p.menu)invalidate();});
  const unsubscribe=useOperations.subscribe((s,p)=>{visualDirty=true;if(s.coverage!==p.coverage||s.layer!==p.layer||s.enabled!==p.enabled)coverage();});
  const animate=(now:number)=>{frame=requestAnimationFrame(animate);if(document.hidden)return;const o=useOperations.getState(),snap=currentSnapshot,bp=currentSnapshotBlueprint;if(!snap||!bp||useCampaign.getState().menu){ctx.clearRect(0,0,canvas.width,canvas.height);return;}if(!o.speed&&!visualDirty&&lastDrawSnapshot===snap)return;visualDirty=false;lastDrawSnapshot=snap;const w=map.getContainer().clientWidth,h=map.getContainer().clientHeight,ratio=devicePixelRatio;if(canvas.width!==w*ratio||canvas.height!==h*ratio){canvas.width=w*ratio;canvas.height=h*ratio;canvas.style.width=w+'px';canvas.style.height=h+'px';}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   caption?.classList.toggle('caption-hidden',o.enabled||o.layer!=='none'||useStore.getState().tool!=='select'||useStore.getState().ghost||map.getZoom()>12.1);
-  if(window.__SZ_PERF){window.__SZ_WORK_MARKERS=[];window.__SZ_OD_LABELS=[];}
+  if(window.__SZ_PERF){window.__SZ_WORK_MARKERS=[];window.__SZ_OD_LABELS=[];window.__SZ_UPGRADE_LABELS=[];}
   const {game,clockProgress}=useCampaign.getState();
   if(game)for(const project of activePhasedProjects(game)){
    const funded=game.infinite||game.cash+1e-9>=projectInstallment(project);
@@ -88,6 +122,25 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
    for(const line of project.blueprint.lines){
     const text=line.name+' · '+(funded?'盾构 '+Math.floor(fraction*100)+'% ('+project.elapsed+'/'+project.months+'月)':'待补款暂停');
     drawConstruction(map,ctx,line,fraction,text);
+   }
+  }
+  if(game){
+   for(const work of activeEngineeringWorks(game)){
+    const line=game.network.lines.find(item=>item.id===work.lineId);
+    if(!line)continue;
+    let labeled=false;
+    for(const segment of line.segments){
+     if(!work.segmentIds.includes(segment.id))continue;
+     const label:string|undefined=labeled?undefined:work.mode==='night'?'施工慢行 · 降速 30%':'施工封闭 · 禁止通行';
+     labeled=drawRestriction(map,ctx,line,segment,work.mode,now,w,h,label)||labeled;
+    }
+   }
+   const incident=snap.incident;
+   if(incident&&incident.month===game.year*12+game.month){
+    const line=game.network.lines.find(item=>item.id===incident.lineId);
+    const segment=line?.segments.find(item=>item.id===incident.segmentId);
+    if(line&&segment)drawRestriction(map,ctx,line,segment,'incident',now,w,h,
+     '⚠ '+(incident.kind==='signal'?'信号降级':'道岔阻滞')+' · '+incident.speed+' km/h');
    }
   }
   ctx.textAlign='start';ctx.textBaseline='alphabetic';

@@ -1,3 +1,6 @@
+import {EngineeringAction,queueEngineeringWork} from './EngineeringAction';
+import {inducedDemandMultiplier} from '../engineeringWork';
+import type {NetworkIncident} from './pulses';
 import {useMemo,useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
 import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,CROSS_PLATFORM_PRICE} from '../interchanges';
@@ -9,7 +12,7 @@ import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
 import type {Line,Station,Trackwork} from '../types';
 import {showNetwork,useCampaign} from './state';
-import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine,upgradeHub,realignQuote,realignSegment,realignLineCurves,upgradeCrossPlatform} from './model';
+import {expandLine,expansionQuote,railSalvage,removeRail,todMonthlyIncome,setThrough,setShortTurn,setExpress,setYService,splitLine,upgradeHub,realignQuote,realignSegment,realignLineCurves,upgradeCrossPlatform,restoreWorkTurnback} from './model';
 
 export function TodInvestment({id,tiers}:{id:string;tiers:TodTier[]}){
  const game=useCampaign(g=>g.game)!;
@@ -104,10 +107,7 @@ function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice
  const depot={label:'配建标准车辆段 · ¥6.0 亿',apply:()=>useCampaign.getState().standardDepot(line.id)};
  const buy={label:'增购 1 列 · ¥'+trainPrice(cfg.cars,line.formation).toFixed(2)+' 亿',apply:()=>patch({purchased:cfg.purchased+1})};
  const tighten={label:'高峰加密至 '+peak+' 秒',apply:()=>patch({peak})};
- const upgrade={label:(target===6?'四改六':'六改八')+'扩编 · ¥'+expansion.total.toFixed(2)+' 亿',apply:()=>{
-  useCampaign.getState().dispatch(c=>expandLine(c,line.id,target));
-  if(!useCampaign.getState().error)onNotice(line.name+' · 扩编完成');
- }};
+ const upgrade={label:(target===6?'四改六':'六改八')+'扩编 · ¥'+expansion.total.toFixed(2)+' 亿',apply:()=>{}};
  const transfer=peer?{label:'接通付费区 · '+peer.name,apply:()=>connect(peer)}:null;
  const supply=[canBuy?buy:null,cfg.purchased>=stats.slotLimit&&canAddDepot?depot:null];
  const choices=cause==='列车满载留乘'?[expansion.needed?upgrade:null,...supply,canTighten?tighten:null]:
@@ -123,7 +123,10 @@ function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice
     <b>{(destination.share*100).toFixed(0)}%</b>
    </li>)}</ul>
   </div>
-  {[crossAction,hubAction,...choices].filter((choice):choice is StationWork=>!!choice).slice(0,2).map(choice=><button className="atlas-list-button" key={choice.label} data-testid={choice.testId}
+  {[crossAction,hubAction,...choices].filter((choice):choice is StationWork=>!!choice).slice(0,2).map(choice=>choice===upgrade?
+   <EngineeringAction key={choice.label} label={choice.label} kind={target===6?'expand6':'expand8'} cost={expansion.total}
+    disabled={!!opening} onSelect={mode=>queueEngineeringWork(c=>expandLine(c,line.id,target,mode),onNotice)}/>:
+   <button className="atlas-list-button" key={choice.label} data-testid={choice.testId}
    disabled={!!opening} onClick={choice.apply}>{choice.label}</button>)}
  </details>;
 }
@@ -179,10 +182,7 @@ function CurveWorks({line,onNotice}:{line:Line;onNotice:(message:string)=>void})
  const bottlenecks=useMemo(()=>line.segments.filter(segment=>isCurveBottleneck(line,segment)),[line]);
  const plans=useMemo(()=>open?bottlenecks.map(segment=>({segment,quote:realignQuote(line,segment)})):[],[open,line,bottlenecks]);
  if(!bottlenecks.length)return null;
- const works=(segmentId?:string)=>{
-  useCampaign.getState().dispatch(c=>{if(segmentId)realignSegment(c,line.id,segmentId);else realignLineCurves(c,line.id);});
-  if(!useCampaign.getState().error)onNotice(line.name+' · 急弯扩径完成');
- };
+ const total=plans.reduce((sum,plan)=>sum+(plan.quote?.cost||0),0);
  return <details className="atlas-targets dispatch-service dispatch-curves" onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>急弯限速瓶颈 · {bottlenecks.length} 处</summary>
   {plans.map(({segment,quote})=>{
@@ -194,14 +194,12 @@ function CurveWorks({line,onNotice}:{line:Line;onNotice:(message:string)=>void})
      useStore.getState().set({selection:{kind:'segment',id:segment.id,point}});
      window.__SZ_MAP?.easeTo({center:point,zoom:15.2,duration:560});
     }}>{from.name} → {to.name} ↗</button>
-    <button className="atlas-list-button" disabled={!!opening||!quote} onClick={()=>works(segment.id)}>
-     {quote?design.speed+' → '+quote.newSpeed+' km/h · ¥'+quote.cost.toFixed(2)+' 亿':'待选线'}
-    </button>
+    {quote&&<EngineeringAction label={design.speed+' → '+quote.newSpeed+' km/h'} kind="realign" cost={quote.cost}
+     disabled={!!opening} onSelect={mode=>queueEngineeringWork(c=>realignSegment(c,line.id,segment.id,mode),onNotice)}/>}
    </div>;
   })}
-  {open&&<button className="atlas-list-button" disabled={!!opening||!plans.some(plan=>plan.quote)} onClick={()=>works()}>
-   全线急弯一键提速 · ¥{plans.reduce((sum,plan)=>sum+(plan.quote?.cost||0),0).toFixed(2)} 亿
-  </button>}
+  {open&&<EngineeringAction label={'全线急弯一键提速 · ¥'+total.toFixed(2)+' 亿'} kind="realign" cost={total} batch
+   disabled={!!opening||total===0} onSelect={mode=>queueEngineeringWork(c=>realignLineCurves(c,line.id,mode),onNotice)}/>}
  </details>;
 }
 
@@ -225,11 +223,9 @@ function RailWorks({line,station,cfg,onNotice}:{line:Line;station?:Station;cfg:S
   <details className="atlas-targets dispatch-service">
    <summary>编组与站台扩编 · {cfg.cars} 节</summary>
    <small>单列 {trainCapacity(line.formation,cfg.cars).toLocaleString('zh-CN')} 人 · 最短站台 {Math.min(...line.stations.map(s=>s.platform))} m</small>
-   {expansions.filter(({quote})=>quote.needed).map(({cars,label,quote})=><button className="atlas-list-button" key={cars}
-    disabled={!!opening||cars===8&&cfg.cars<6} title={cars===8&&cfg.cars<6?'先完成四改六':`站台 ¥${quote.civil.toFixed(2)} 亿 · 加挂 ¥${quote.fleet.toFixed(2)} 亿`}
-    onClick={()=>run(c=>expandLine(c,line.id,cars),amount=>label+'完成 · 扣款 ¥'+amount.toFixed(2)+' 亿')}>
-    {label} · ¥{quote.total.toFixed(2)} 亿
-   </button>)}
+   {expansions.filter(({quote})=>quote.needed).map(({cars,label,quote})=><EngineeringAction key={cars}
+    label={label+' · ¥'+quote.total.toFixed(2)+' 亿'} kind={cars===6?'expand6':'expand8'} cost={quote.total}
+    disabled={!!opening||cars===8&&cfg.cars<6} onSelect={mode=>queueEngineeringWork(c=>expandLine(c,line.id,cars,mode),onNotice)}/>)}
   </details>
   <details className="atlas-targets dispatch-service dispatch-demolition" onToggle={event=>{if(!event.currentTarget.open)setConfirm(false);}}>
    <summary>末端退缩与拆线</summary>
@@ -243,14 +239,19 @@ function RailWorks({line,station,cfg,onNotice}:{line:Line;station?:Station;cfg:S
  </>;
 }
 
-export function AtlasDispatch({line,station,section,onNotice,onClose}:{
- line:Line;station?:Station;section?:React.ReactNode;onNotice:(message:string)=>void;onClose:()=>void;
+export function AtlasDispatch({line,station,section,incident,onNotice,onClose}:{
+ line:Line;station?:Station;section?:React.ReactNode;incident?:NetworkIncident;onNotice:(message:string)=>void;onClose:()=>void;
 }){
   const game=useCampaign(g=>g.game)!;
   const snapshot=useOperations(o=>o.snapshot);
   const schedule=useOperations(o=>o.schedules.find(s=>s.lineId===line.id));
   const cfg=schedule||lineSchedule(line);
   const stats=snapshot?.lines.find(l=>l.id===line.id);
+  const tenure=station?game.stationTenure?.[station.id]||0:0;
+  const diverted=snapshot?.stats.divertedToGround||0;
+  const faultIndex=incident?line.segments.findIndex(segment=>segment.id===incident.segmentId):-1;
+  const shortEnd=faultIndex>0?line.stations[faultIndex]:undefined;
+  const shortStart=faultIndex>=0&&faultIndex<line.stations.length-2?line.stations[faultIndex+1]:undefined;
   const [interval,setInterval]=useState<number|null>(null);
   const shown=interval??cfg.peak;
   const xray=useStore(s=>s.xray);
@@ -298,6 +299,25 @@ export function AtlasDispatch({line,station,section,onNotice,onClose}:{
   return <aside className="atlas-card atlas-dispatch" data-testid="dispatch-card" data-atlas-chrome>
     <header><span className="atlas-line" style={{color:line.color}}><TrainFront size={16}/>{line.name}</span><button aria-label="关闭调车" onClick={onClose}><X size={16}/></button></header>
     {section||<h2>{station?.name||'线路调度'}</h2>}
+    {incident&&<section className="dispatch-incident" data-testid="incident-dispatch">
+     <b>{incident.label} · {incident.speed} km/h{incident.wait>0?' · 额外等待 '+incident.wait+' 秒':''}</b>
+     <div className="atlas-actions">
+      {cfg.peak>120&&<button className="atlas-list-button" onClick={()=>patch({peak:120})}>高峰加密至 120 秒</button>}
+      {(shortEnd||shortStart)&&!isLoop(line)&&<button className="atlas-list-button" onClick={()=>{
+       const start=shortEnd?line.stations[0]:shortStart!,end=shortEnd||line.stations.at(-1)!;
+       useCampaign.getState().dispatch(c=>setShortTurn(c,line.id,start.id,end.id));
+       if(!useCampaign.getState().error)onNotice('已设置避让故障段的小交路');
+      }}>设置避让小交路</button>}
+     </div>
+    </section>}
+    {stats?.workNotice&&<p className="atlas-curve-alert" data-testid="work-service-status">{stats.workNotice}</p>}
+    {stats?.turnbackNeeded?.map(id=><button key={id} className="atlas-list-button" data-testid="restore-turnback"
+     onClick={()=>{
+      useCampaign.getState().dispatch(c=>restoreWorkTurnback(c,line.id,id));
+      if(!useCampaign.getState().error)onNotice('折返配线已补建 · 正在更新分段运营');
+     }}>补建折返 · {line.stations.find(s=>s.id===id)?.name} · ¥0.60 亿</button>)}
+    {tenure>6&&<small data-testid="station-tenure">运营满 {tenure} 月 · 诱导客流 +{Math.round((inducedDemandMultiplier(tenure)-1)*100)}%</small>}
+    {diverted>0&&<small data-testid="congestion-diversion">全网拥挤转公交 {diverted.toLocaleString('zh-CN')} 人</small>}
     <div className="dispatch-metrics"><b>{waiting.toLocaleString()} 人候车</b>
      {hub&&hub.lines>=3&&<small>{hub.lines} 线枢纽{hub.built?' · 中庭已启用':''}</small>}
     </div>

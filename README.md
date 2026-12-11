@@ -1,10 +1,17 @@
-# 造一座地铁：深圳 · v3.7.0
+# 造一座地铁：深圳 · v3.8.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.7.0/`，完整解压 `ShenzhenSubwayBuilder-v3.7.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.8.0/`，完整解压 `ShenzhenSubwayBuilder-v3.8.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.8.0 运营不是挂机
+
+- 扩编、增设站和急弯扩径可以选半幅慢行或封闭抢修。半幅施工降速 30%，封闭施工造价省 15%。断口有折返配线时可分段运营，也能在调车卡补建折返线。
+- 「我的线网与调车」集中查看在建项目、月付和已付进度，可定位工地或结清尾款。时间推进在改造竣工或新故障发生时停驻。
+- 持续满载留乘会把部分乘客推回地面公交。已配车运营的站区从第 7 个月开始增加需求，第 18 个月达到 +35%，与 TOD 叠加后同一网格最多增至 2.25 倍。
+- 两条及以上线路有效运营时，3 月和 6 月可发生信号降级，5 月及奇数年份 12 月可发生道岔阻滞。点击时钟告警定位故障。有效绕行，或加密后至少观测 600 仿真秒且关联站月峰候车低于 900 人，可在次月获嘉奖。
 
 ## v3.7.0 城市增长极、分期施工与运营提速
 
@@ -68,10 +75,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v37
+npm run verify:v38
 ```
 
-[实机截图](docs/screenshots/v3.7/) · [Electron 离线验证报告](docs/screenshots/v3.7/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.8/) · [Electron 离线验证报告](docs/screenshots/v3.8/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 
