@@ -37,6 +37,7 @@ fs.writeFileSync(path.join(pack,readmeName),[
  '既有线改造可选半幅慢行或封闭抢修。补建断口折返配线可恢复分段运营，在建工程可按月付款或结清。',
  '时钟告警可直接定位设施故障。调车卡可查看站区月龄、诱导客流与拥挤转公交人数。',
  '在 TOD 物业区查看换乘和 30 分钟可达溢价。调车卡可设分时票价，资金账本可查满意度与授信。',
+ '调车卡可补齐目标配车、封存列车和改名。在线网抽屉缝合出闸换乘断点，载入参考走线后拖动车站微调。',
  '自由沙盒 · 无限资金，使用同一地图、建造与运营系统。','',
 ].join('\r\n'));
 fs.copyFileSync(path.join(root,'README.md'),path.join(pack,'README.md'));
@@ -63,6 +64,15 @@ const zip=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
 `],{encoding:'utf8',env:{...process.env,SZ_PORTABLE_TEMP:archive+'.tmp',SZ_PORTABLE_ROOT:pack,SZ_PORTABLE_MANIFEST:manifest}});
 assert.equal(zip.status,0,'Portable ZIP creation failed: '+(zip.stderr||zip.error));
 fs.renameSync(archive+'.tmp',archive);
+if(separate){
+ const entry=path.join(root,'release-pack',launcherName);
+ const prefix='%~dp0v'+version;
+ fs.writeFileSync(entry,[
+  '@echo off','chcp 65001 >nul','cd /d "'+prefix+'"',
+  'if not defined SZ_USER_DATA if exist "%~dp0ShenzhenSubwayBuilder\\.runtime" set "SZ_USER_DATA=%~dp0ShenzhenSubwayBuilder\\.runtime"',
+  'start "" "'+prefix+'\\ShenzhenSubwayBuilder\\ShenzhenSubwayBuilder.exe" --no-sandbox %*','',
+ ].join('\r\n'));
+}
 assert.ok(!all.some(p=>/ff(mpeg|probe)\.exe$/i.test(p)));
 const report={target,executable:finalExe,runtimeExecutable:runtimeExe,archive,archiveBytes:fs.statSync(archive).size,version,nativeLauncher:true,files:all.length,totalMB:Math.round(all.reduce((s,p)=>s+fs.statSync(p).size,0)/1024/1024),offline:true,excluded:['ffmpeg.exe','ffprobe.exe']};
 fs.writeFileSync(separate?path.join(pack,'package-report.json'):path.join(root,'docs/package-report.json'),JSON.stringify(report,null,2));

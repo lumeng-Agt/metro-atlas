@@ -4,6 +4,7 @@ import {isAtlasCampaign} from '../campaign/state';
 import {activeEngineeringWorks,activePhasedProjects,projectInstallment} from '../campaign/model';
 import {corridorPoint,corridorTitle,corridorDemand} from './corridors';
 import {cityBuildingColor} from '../livingCity';
+import {unpaidInterchangeGaps} from '../interchanges';
 import type {Map as MLMap,GeoJSONSource} from 'maplibre-gl';
 import type {Feature,FeatureCollection} from 'geojson';
 import {useOperations,currentSnapshot,currentSnapshotBlueprint,previousSnapshot,snapshotAt,snapshotInterval,send,follow} from './client';
@@ -103,6 +104,8 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  const trainTracks=(bp:Blueprint)=>{if(!pathsDirty&&routeBlueprint===bp)return;routeBlueprint=bp;pathsDirty=false;routePaths=bp.lines.map(l=>screenPath(l.segments.flatMap(seg=>curve(l,seg).points.filter((_,i)=>i%4===0)).map(p=>map.project(p)),isLoop(l)));};
  let eventSnapshot=currentSnapshot,lastPlayed=0,voice:HTMLAudioElement|null=null;
  const ripples=new Map<string,{at:number;event:NonNullable<NonNullable<typeof currentSnapshot>['arrivals']>[number]}>();
+ let gapNetwork:Blueprint|undefined,gaps:ReturnType<typeof unpaidInterchangeGaps>=[];
+ const unsubTool=useStore.subscribe((s,p)=>{if(s.tool!==p.tool)invalidate();});
  let activityNetwork:unknown=null;let activeStations:{id:string;point:Point;color:string;name:string;access:Point[]}[]=[];
  const caption=document.querySelector('.map-caption');let previousTrains:Float64Array|Float32Array|undefined,positions=new Map<number,Point>();
  let visualDirty=true,lastDrawSnapshot=currentSnapshot;const invalidate=()=>{visualDirty=true;};map.on('move',invalidate);map.on('resize',invalidate);
@@ -111,12 +114,25 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  const stopTrain=()=>{trainFollow=null;};window.addEventListener('sz-stop-train',stopTrain);
  const data=(id:string,features:Feature[])=>(map.getSource(id) as GeoJSONSource).setData(fc(features));
  const coverage=()=>{const o=useOperations.getState();if(isAtlasCampaign())return;if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-opacity',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?.8:.43);if(map.getLayer('buildings'))map.setPaintProperty('buildings','fill-extrusion-color',o.enabled&&(o.layer==='coverage'||o.layer==='iso')?['case',['in',['get','id'],['literal',[...o.coverage]]],'#ffcb77','#607b8a']:useStore.getState().cityColors?cityBuildingColor(useStore.getState().year):useStore.getState().theme==='dark'?'#c5dce6':'#e5dfd3');};
- const unsubCampaign=useCampaign.subscribe((s,p)=>{if(s.game?.projects!==p.game?.projects||s.game?.works!==p.game?.works||s.game?.cash!==p.game?.cash||s.menu!==p.menu)invalidate();});
+ const unsubCampaign=useCampaign.subscribe((s,p)=>{if(s.game?.network!==p.game?.network||s.game?.projects!==p.game?.projects||s.game?.works!==p.game?.works||s.game?.cash!==p.game?.cash||s.menu!==p.menu)invalidate();});
  const unsubscribe=useOperations.subscribe((s,p)=>{visualDirty=true;if(s.coverage!==p.coverage||s.layer!==p.layer||s.enabled!==p.enabled)coverage();});
  const animate=(now:number)=>{frame=requestAnimationFrame(animate);if(document.hidden)return;const o=useOperations.getState(),snap=currentSnapshot,bp=currentSnapshotBlueprint;if(!snap||!bp||useCampaign.getState().menu){ctx.clearRect(0,0,canvas.width,canvas.height);return;}if(!o.speed&&!visualDirty&&lastDrawSnapshot===snap)return;visualDirty=false;lastDrawSnapshot=snap;const w=map.getContainer().clientWidth,h=map.getContainer().clientHeight,ratio=devicePixelRatio;if(canvas.width!==w*ratio||canvas.height!==h*ratio){canvas.width=w*ratio;canvas.height=h*ratio;canvas.style.width=w+'px';canvas.style.height=h+'px';}ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
   caption?.classList.toggle('caption-hidden',o.enabled||o.layer!=='none'||useStore.getState().tool!=='select'||useStore.getState().ghost||map.getZoom()>12.1);
   if(window.__SZ_PERF){window.__SZ_WORK_MARKERS=[];window.__SZ_OD_LABELS=[];window.__SZ_UPGRADE_LABELS=[];window.__SZ_FARE_RIPPLES=[];}
   const {game,clockProgress}=useCampaign.getState();
+  if(game&&map.getZoom()>=12.2&&useStore.getState().tool==='select'){
+   if(game.network!==gapNetwork){gapNetwork=game.network;gaps=unpaidInterchangeGaps(gapNetwork);}
+   ctx.save();ctx.strokeStyle='#ffb334';ctx.lineWidth=2;ctx.setLineDash([5,3]);
+   ctx.shadowColor='#543407';ctx.shadowBlur=3;
+   for(const gap of gaps){
+    const a=map.project(gap.from.position),b=map.project(gap.to.position);
+    if(Math.max(a.x,b.x)<-20||Math.min(a.x,b.x)>w+20||Math.max(a.y,b.y)<-20||Math.min(a.y,b.y)>h+20)continue;
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+    for(const [p,r] of [[a,13],[b,18]] as const){ctx.moveTo(p.x+r,p.y);ctx.arc(p.x,p.y,r,0,Math.PI*2);}
+    ctx.stroke();
+   }
+   ctx.restore();
+  }
   if(game)for(const project of activePhasedProjects(game)){
    const funded=game.infinite||game.cash+1e-9>=projectInstallment(project);
    const fraction=Math.min(1,(project.elapsed+(funded?clockProgress:0))/project.months);
@@ -230,5 +246,5 @@ export function attachOperations(map:MLMap,clips:HistoryData['clips']=[]){
  frame=requestAnimationFrame(animate);
  map.on('click',e=>{const o=useOperations.getState();if(!o.enabled||useStore.getState().tool!=='select'||useStore.getState().xray)return;const point:Point=[e.lngLat.lng,e.lngLat.lat];if(o.layer==='iso'||o.layer==='iso30'){send({type:'iso',point});return;}if(o.followMode){const hit=map.queryRenderedFeatures(e.point,{layers:['stations']})[0];follow(point,hit?.properties?.id);return;}if(isAtlasCampaign()||!useCampaign.getState().game)return;const layers=['stations','hall-fill','existing-station','rail','existing-rail'].filter(id=>map.getLayer(id));if(map.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers}).length)return;const tr=currentSnapshot?.trains;if(tr)for(let i=0;i<tr.length;i+=8){const p=map.project([tr[i+1],tr[i+2]]);if(Math.hypot(p.x-e.point.x,p.y-e.point.y)<20){trainFollow=tr[i];useStore.getState().set({xray:false,selection:null});useOperations.setState({cameraFollow:true,followMode:false});window.dispatchEvent(new CustomEvent('sz-follow-train',{detail:tr[i]}));return;}}});
  map.on('dragstart',()=>useOperations.setState({cameraFollow:false}));
- return ()=>{cancelAnimationFrame(frame);map.off('move',invalidatePaths);map.off('resize',invalidatePaths);map.off('move',invalidate);map.off('resize',invalidate);unsubscribe();unsubCampaign();voice?.pause();canvas.remove();window.removeEventListener('sz-stop-train',stopTrain);};
+ return ()=>{cancelAnimationFrame(frame);map.off('move',invalidatePaths);map.off('resize',invalidatePaths);map.off('move',invalidate);map.off('resize',invalidate);unsubscribe();unsubCampaign();unsubTool();voice?.pause();canvas.remove();window.removeEventListener('sz-stop-train',stopTrain);};
 }

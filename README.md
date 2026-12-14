@@ -1,10 +1,16 @@
-# 造一座地铁：深圳 · v3.9.0
+# 造一座地铁：深圳 · v3.10.0
 
 在持续运行的离线深圳里亲手铺轨、设站和调车。历史剧本从 1998 年起步，也可接管 2004、2011、2016、2022 或 2026 年的线网。自由沙盒资金不限。
 
 ## Windows x64 免安装版
 
-打开本项目的 `release-pack/v3.9.0/`，完整解压 `ShenzhenSubwayBuilder-v3.9.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+打开本项目的 `release-pack/v3.10.0/`，完整解压 `ShenzhenSubwayBuilder-v3.10.0-win-x64.zip`。双击「开始游戏.cmd」，也可直接打开子目录内的 `ShenzhenSubwayBuilder.exe`。运行时只加载随包数据和本地存档。
+
+## v3.10.0 精工调车与丝滑修轨
+
+- 在调车卡拖动高峰间隔，查看全程周转、目标配车和有效班距。可一次购入 5 列，或补齐到车位允许的目标。降低上线列数可封存车辆节电，选「全部上线」免费恢复。
+- 「我的线网与调车」列出 450 米内的出闸换乘断点。放大地图可看琥珀色虚线双环，支持逐处接通或一键缝合。选中运营站可直接改名。
+- 从历史使命或档案载入参考走线，复制到方案 B 后拖动草稿站微调，按 Ctrl+Z 撤销。延伸首站锁定，跨湾段保留盾构。双击末站只提示选择付款方式。
 
 ## v3.9.0 轨交经济与民生双轨
 
@@ -81,10 +87,10 @@ npm run typecheck
 npm test
 npm run build
 npm run package -- --separate
-npm run verify:v39
+npm run verify:v310
 ```
 
-[实机截图](docs/screenshots/v3.9/) · [Electron 离线验证报告](docs/screenshots/v3.9/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
+[实机截图](docs/screenshots/v3.10/) · [Electron 离线验证报告](docs/screenshots/v3.10/verification.json) · [v3.0 发行档案](docs/v3.0-release.md)
 
 ## 早期版本记录
 

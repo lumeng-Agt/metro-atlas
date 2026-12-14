@@ -5,8 +5,8 @@ import {useMemo,useState} from 'react';
 import {TrainFront,X,GitBranch,Building2} from 'lucide-react';
 import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,CROSS_PLATFORM_PRICE} from '../interchanges';
 import {distance,transferStatus,TRACKS,depotCapacity,isLoop,curve,isCurveBottleneck} from '../engine';
-import {lineStorageSlots,throughJunction,scheduledExpressStop,yJunctions} from '../simulation/kernel';
-import {congestionCause} from '../simulation/diagnostics';
+import {throughJunction,scheduledExpressStop,yJunctions} from '../simulation/kernel';
+import {congestionCause,serviceFleetPlan} from '../simulation/diagnostics';
 import {TOD_TIERS,lineSchedule,trainCapacity,trainPrice,type Schedule,type FarePolicy,type TodTier,type YService,type LineStats,type StationDiagnostic} from '../simulation/types';
 import {updateSchedule,useOperations} from '../simulation/client';
 import {useStore} from '../store';
@@ -113,13 +113,17 @@ function ExpressControls({line,cfg,station,patch}:{line:Line;cfg:Schedule;statio
 }
 
 type StationWork={label:string;apply:()=>void;testId?:string};
-function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice,hubAction,crossAction}:{
- line:Line;cfg:Schedule;stats:LineStats;diagnostic:StationDiagnostic;peer?:Station;connect:(peer:Station)=>void;
+function CongestionAdvice({line,cfg,plan,stats,diagnostic,peer,connect,patch,onNotice,hubAction,crossAction}:{
+ line:Line;cfg:Schedule;plan:ReturnType<typeof serviceFleetPlan>;stats:LineStats;diagnostic:StationDiagnostic;peer?:Station;connect:(peer:Station)=>void;
  patch:(value:Partial<Schedule>)=>void;onNotice:(message:string)=>void;hubAction?:StationWork;crossAction?:StationWork;
 }){
  const projects=useCampaign(g=>g.game!.projects);
  const opening=useCampaign(g=>g.opening);
- const cause=congestionCause(diagnostic,stats,cfg,!!peer);
+ const cause=congestionCause(diagnostic,stats,cfg,!!peer,plan.needed);
+ const fill=cause==='配车不足以支撑目标间隔'?{
+  label:'补齐至 '+(cfg.purchased+plan.buyShortfall)+' 列 · ¥'+(plan.buyShortfall*trainPrice(cfg.cars,line.formation)).toFixed(2)+' 亿',
+  apply:()=>patch({purchased:cfg.purchased+plan.buyShortfall}),
+ }:null;
  const peak=Math.max(30,cfg.peak-30),canTighten=cfg.peak>30;
  const canBuy=cfg.purchased<Math.min(stats.slotLimit,300);
  const canAddDepot=stats.slotLimit<300;
@@ -144,7 +148,7 @@ function CongestionAdvice({line,cfg,stats,diagnostic,peer,connect,patch,onNotice
     <b>{(destination.share*100).toFixed(0)}%</b>
    </li>)}</ul>
   </div>
-  {[crossAction,hubAction,...choices].filter((choice):choice is StationWork=>!!choice).slice(0,2).map(choice=>choice===upgrade?
+  {[fill,crossAction,hubAction,...choices.filter(c=>!fill||c!==buy)].filter((choice):choice is StationWork=>!!choice).slice(0,2).map(choice=>choice===upgrade?
    <EngineeringAction key={choice.label} label={choice.label} kind={target===6?'expand6':'expand8'} cost={expansion.total}
     disabled={!!opening} onSelect={mode=>queueEngineeringWork(c=>expandLine(c,line.id,target,mode),onNotice)}/>:
    <button className="atlas-list-button" key={choice.label} data-testid={choice.testId}
@@ -275,6 +279,16 @@ export function AtlasDispatch({line,station,section,incident,onNotice,onClose}:{
   const shortStart=faultIndex>=0&&faultIndex<line.stations.length-2?line.stations[faultIndex+1]:undefined;
   const [interval,setInterval]=useState<number|null>(null);
   const shown=interval??cfg.peak;
+  const plan=useMemo(()=>serviceFleetPlan(game.network,line,cfg,game.schedules,shown),[game.network,line,schedule,game.schedules,shown]);
+  const [rename,setRename]=useState<string|null>(null);
+  const purchasePrice=(amount:number)=>'购置 '+amount+' 列 · ¥'+(amount*trainPrice(cfg.cars,line.formation)).toFixed(2)+' 亿';
+  const saveName=()=>{
+   if(!station||!rename?.trim())return;
+   if(useCampaign.getState().planning)showNetwork();
+   useStore.getState().stationEdit(station.id,{name:rename.trim()});
+   useStore.setState({selection:{kind:'station',id:station.id}});
+   setRename(null);
+  };
   const xray=useStore(s=>s.xray);
   const patch=(value:Partial<Schedule>)=>updateSchedule(line.id,{cars:cfg.cars,...value});
   const inbound=game.schedules.find(s=>s.through===line.id)?.lineId;
@@ -319,7 +333,16 @@ export function AtlasDispatch({line,station,section,incident,onNotice,onClose}:{
   };
   return <aside className="atlas-card atlas-dispatch" data-testid="dispatch-card" data-atlas-chrome>
     <header><span className="atlas-line" style={{color:line.color}}><TrainFront size={16}/>{line.name}</span><button aria-label="关闭调车" onClick={onClose}><X size={16}/></button></header>
-    {section||<h2>{station?.name||'线路调度'}</h2>}
+    {section||(station?<div className="station-rename">{rename===null?
+     <><h2>{station.name}</h2><button data-testid="rename-station-button" onClick={()=>setRename(station.name)}>改名</button></>:
+     <><input aria-label="站名" autoFocus maxLength={24} data-testid="rename-station-input" value={rename}
+      onFocus={e=>e.target.select()} onChange={e=>setRename(e.target.value)} onKeyDown={e=>{
+       e.stopPropagation();
+       if(e.nativeEvent.isComposing)return;
+       if(e.key==='Enter')saveName();
+       if(e.key==='Escape')setRename(null);
+      }}/><button disabled={!rename.trim()} onClick={saveName}>保存</button><button onClick={()=>setRename(null)}>取消</button></>}
+    </div>:<h2>线路调度</h2>)}
     {incident&&<section className="dispatch-incident" data-testid="incident-dispatch">
      <b>{incident.label} · {incident.speed} km/h{incident.wait>0?' · 额外等待 '+incident.wait+' 秒':''}</b>
      <div className="atlas-actions">
@@ -351,15 +374,26 @@ export function AtlasDispatch({line,station,section,incident,onNotice,onClose}:{
     </details>}
     {hubAction&&!(diagnostic&&stats)&&<button className="atlas-list-button" disabled={!!useCampaign.getState().opening}
      onClick={hubAction.apply}>{hubAction.label}</button>}
-    {diagnostic&&stats&&<CongestionAdvice line={line} cfg={cfg} stats={stats} diagnostic={diagnostic}
+    {diagnostic&&stats&&<CongestionAdvice plan={plan} line={line} cfg={cfg} stats={stats} diagnostic={diagnostic}
      peer={peers.find(p=>!p.paid)?.station} connect={connect} patch={patch} onNotice={onNotice} hubAction={hubAction} crossAction={crossAction}/>}
-    <small className="dispatch-storage">运行 {stats?.trains||0} 列 / 配属 {cfg.purchased} 列 · 存车位上限 {lineStorageSlots(game.network,line)} 列</small>
+    <small className="dispatch-storage">运行 {stats?.trains||0} 列 / 配属 {cfg.purchased} 列 · 存车位上限 {plan.slotLimit} 列</small>
     <label className="atlas-slider">高峰发车间隔 <output>{shown} 秒</output>
       <input aria-label="高峰发车间隔" type="range" min="30" max="480" step="15" value={shown}
         onChange={e=>setInterval(+e.target.value)} onPointerUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}
         onKeyUp={()=>{if(interval!==null){patch({peak:interval,normal:interval*2,low:interval*3});setInterval(null);}}}/>
     </label>
-    <div className="atlas-actions"><button disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>增购 1 列 · ¥{trainPrice(cfg.cars,line.formation).toFixed(2)} 亿</button></div>
+    <small data-testid="fleet-plan" className="fleet-plan">周转 {Math.ceil(plan.cycleSeconds/60)} 分 · 需 {plan.needed} 列 · 有效班距 {plan.activeCap?plan.effectiveHeadway+' 秒':'停运'}
+     {plan.needed>plan.slotLimit?' · 需扩容车位':plan.activeCap<Math.min(cfg.purchased,plan.needed)?' · 可解封':''}</small>
+    <div className="fleet-buy">
+     <button title={purchasePrice(1)} disabled={cfg.purchased>=300} onClick={()=>patch({purchased:cfg.purchased+1})}>+1 列</button>
+     <button title={purchasePrice(5)} data-testid="buy-5-trains" disabled={cfg.purchased>295} onClick={()=>patch({purchased:cfg.purchased+5})}>+5 列</button>
+     {plan.buyShortfall>0&&<button className="fleet-fill" title={purchasePrice(plan.buyShortfall)} data-testid="fill-target-fleet" onClick={()=>patch({purchased:cfg.purchased+plan.buyShortfall})}>补齐至 {cfg.purchased+plan.buyShortfall} 列 · ¥{(plan.buyShortfall*trainPrice(cfg.cars,line.formation)).toFixed(2)} 亿</button>}
+    </div>
+    {(cfg.purchased>4||cfg.activeLimit!==undefined)&&<label className="fleet-limit">上线列数 · 其余封存
+     <select value={cfg.activeLimit??''} onChange={e=>patch({activeLimit:+e.target.value||undefined})}>
+      <option value="">全部上线</option>
+      {Array.from({length:Math.max(cfg.purchased-1,cfg.activeLimit??0)},(_,i)=><option key={i} value={i+1}>{i+1} 列</option>)}
+     </select></label>}
     <RailWorks line={line} station={station} cfg={cfg} onNotice={onNotice}/>
     {middle&&<details className="atlas-targets dispatch-service">
      <summary>中间站拆分与支线</summary>

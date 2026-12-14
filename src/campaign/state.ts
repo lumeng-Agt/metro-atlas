@@ -2,9 +2,10 @@ import {ALL_MANDATES,nextMandateMonth,updateMandates} from './mandates';
 import {create} from 'zustand';
 import {useStore} from '../store';
 import {useOperations,estimatedDailyNet,estimatedDailyAccounts,currentSnapshotBlueprint} from '../simulation/client';
+import {useReference} from './reference';
 import {blank} from '../engine';
-import {infillStation,newCampaign,newAtlasCampaign,validateNewRail,validateSave,combine,adopt,advance,addTod,book,applyImmediateEdit,completeProject,completeWork,beginOpening,OPENING_MS,fundOpening,issueBond,repayBond,advanceCampaignTime,buildStandardDepot,type Campaign} from './model';
-import type {HistoryData,Blueprint,Point,WorkMode} from '../types';
+import {draftFromReference,infillStation,newCampaign,newAtlasCampaign,validateNewRail,validateSave,combine,adopt,advance,addTod,book,applyImmediateEdit,completeProject,completeWork,beginOpening,OPENING_MS,fundOpening,issueBond,repayBond,advanceCampaignTime,buildStandardDepot,type Campaign} from './model';
+import type {HistoryRecord,HistoryData,Blueprint,Point,WorkMode} from '../types';
 import {trainPrice,type TodTier} from '../simulation/types';
 let atlasHistory:HistoryData|null=null;
 export function configureAtlasCampaign(history:HistoryData){atlasHistory=history;}
@@ -26,7 +27,7 @@ export function settleMandateTraffic(traffic:Record<string,number>,inactive:Read
 }
 export const hasDraftContent=(draft:Blueprint)=>!!(draft.lines.length||draft.passages.length||draft.depots.length);
 
-interface State {finaleOpen:boolean;copyAtoB:()=>boolean;clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:(first?:boolean)=>void;startProject:(id:'A'|'B')=>string;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;advanceTime:(months:1|12)=>string;repayBond:(amount:number)=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point,mode?:WorkMode)=>string;completeWork:(id:string)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier,applyDiscount?:boolean)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
+interface State {loadReferenceDraft:(record?:HistoryRecord)=>boolean;finaleOpen:boolean;copyAtoB:()=>boolean;clockProgress:number;opening:{id:string;startedAt:number;blueprint:Blueprint}|null;fundOpening:(first?:boolean)=>void;startProject:(id:'A'|'B')=>string;game:Campaign|null;menu:boolean;panel:'none'|'economy'|'saves';planning:boolean;error:string;set:(p:Partial<State>)=>void;start:(h:HistoryData,y:number,sandbox?:boolean,asOf?:string)=>void;fastForward:()=>void;advanceTime:(months:1|12)=>string;repayBond:(amount:number)=>void;switchBranch:(id:'A'|'B')=>void;dispatch:(fn:(c:Campaign)=>void)=>void;infill:(id:string,point?:Point,mode?:WorkMode)=>string;completeWork:(id:string)=>void;mutate:(fn:(c:Campaign)=>void)=>void;restore:(v:unknown)=>void;adopt:(id:'A'|'B')=>void;advance:(dailyNet?:number)=>void;tod:(id:string,tier?:TodTier,applyDiscount?:boolean)=>void;standardDepot:(id:string)=>void;bond:(amount?:number)=>void;complete:(id:string)=>void}
 let loading=false;
 function syncSchedules(c:Campaign){
  const state=useOperations.getState();
@@ -43,6 +44,21 @@ export const useCampaign=create<State>((set,get)=>({finaleOpen:false,clockProgre
  const c={...game,active:id};display(c);set({game:c,planning:true});
  const line=draftLine(c.drafts[id]);
  useStore.setState({tool:'build',activeLine:line?.id||null});
+ },loadReferenceDraft:(record=useReference.getState().records[0])=>{
+ const {game,opening}=get();
+ if(!game||opening)return false;
+ if(!record){set({error:'请先选择一条史实参考线'});return false;}
+ try{
+  const draft=draftFromReference(game.network,record,game.year,game.infinite);
+  const previous=game.drafts[game.active],line=draft.lines[0];
+  const next={...game,drafts:{...game.drafts,[game.active]:draft}};
+  display(next);
+  set({game:next,planning:true,error:''});
+  useStore.setState({tool:'build',activeLine:line.id,formation:line.formation,color:line.color,
+   past:hasDraftContent(previous)?[previous]:[],preferNewLine:true,notice:'已载入参考走线 · 可拖动车站微调'});
+  useOperations.setState({layer:'none',followMode:false});
+  return true;
+ }catch(error){set({error:(error as Error).message});return false;}
  },copyAtoB:()=>{
  const {game,opening,planning}=get();
  if(!game||opening||!hasDraftContent(game.drafts.A)||hasDraftContent(game.drafts.B))return false;

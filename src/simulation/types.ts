@@ -1,7 +1,10 @@
 import type {PulseObservation,NetworkIncident,IncidentObservation} from '../campaign/pulses';
 import type {Blueprint,BuildingBox,Point,EngineeringData,Formation,Line,EngineeringWork} from '../types';
 export interface YService {branchId:string;mainStationId:string;branchStationId:string;mainEnd:'start'|'end';ratio:1|2}
-export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;fare:number;perKm:number;peakFareFactor?:number;offPeakDiscount?:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string;yService?:YService}
+export const DIAGNOSTIC_QUEUE=120;
+export const validActiveLimit=(value?:number)=>value===undefined||Number.isInteger(value)&&value>=1&&value<=300;
+export const availableFleet=(slots:number,cfg:Schedule)=>Math.min(slots,cfg.purchased,cfg.activeLimit??300);
+export interface Schedule {lineId:string;peak:number;normal:number;low:number;cars:number;purchased:number;activeLimit?:number;fare:number;perKm:number;peakFareFactor?:number;offPeakDiscount?:number;fareMode:'flat'|'distance';shortTurn:string;shortTurnStart?:string;express:boolean;expressStops?:string[];through:string;yService?:YService}
 export type FarePolicy=Pick<Schedule,'fareMode'|'fare'|'perKm'|'peakFareFactor'|'offPeakDiscount'>;
 export function fareFactorsValid(cfg:Pick<Schedule,'peakFareFactor'|'offPeakDiscount'>){
  const peak=cfg.peakFareFactor??1,offPeak=cfg.offPeakDiscount??1;

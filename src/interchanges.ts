@@ -1,5 +1,50 @@
-import {distance,paidTransfers,transferKey} from './engine';
+import {distance,passageCost,paidTransfers,transferKey} from './engine';
 import type {Blueprint} from './types';
+
+// Paid components are distinct from geographical station groups.
+export function paidComponents(bp:Blueprint){
+ const parents=new Map<string,string>();
+ const root=(id:string):string=>{
+  let current=id;
+  while(parents.has(current))current=parents.get(current)!;
+  if(id!==current)parents.set(id,current);
+  return current;
+ };
+ const join=(a:string,b:string)=>{
+  const first=root(a),second=root(b);
+  if(first===second)return false;
+  parents.set(second,first);
+  return true;
+ };
+ for(const key of paidTransfers(bp).keys()){
+  const [from,to]=JSON.parse(key);
+  join(from,to);
+ }
+ return {root,join};
+}
+
+function gapBetween(a:ReturnType<typeof operatingStations>[number],b:typeof a,meters:number){
+ return {from:a.station,to:b.station,fromLine:a.line,toLine:b.line,distance:meters,
+  sameName:a.station.name===b.station.name,cost:passageCost(meters)};
+}
+export function unpaidInterchangeGaps(bp:Blueprint,maxGap=450){
+ const paid=paidComponents(bp),groups=paidComponents(bp),stations=operatingStations(bp);
+ const gaps:ReturnType<typeof gapBetween>[]=[];
+ for(let i=0;i<stations.length;i++)for(let j=i+1;j<stations.length;j++){
+  const a=stations[i],b=stations[j];
+  if(a.line===b.line||Math.abs(a.station.position[1]-b.station.position[1])*110000>maxGap)continue;
+  const meters=distance(a.station.position,b.station.position);
+  if(meters>maxGap||paid.root(a.station.id)===paid.root(b.station.id))continue;
+  groups.join(a.station.id,b.station.id);
+  gaps.push(gapBetween(a,b,meters));
+ }
+ const nearest=new Map<string,typeof gaps[number]>();
+ for(const gap of gaps){
+  const key=JSON.stringify([groups.root(gap.from.id),gap.fromLine.id,gap.toLine.id]);
+  if(gap.distance<(nearest.get(key)?.distance??Infinity))nearest.set(key,gap);
+ }
+ return [...nearest.values()].sort((a,b)=>Number(b.sameName)-Number(a.sameName)||a.distance-b.distance);
+}
 
 export const HUB_UPGRADE_PRICE=4.5;
 export const CROSS_PLATFORM_PRICE=1.8;

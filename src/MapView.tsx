@@ -5,7 +5,7 @@ import {referencePath,referenceStation,useReference} from './campaign/reference'
 import {isAtlasCampaign} from './campaign/state';
 import {screenCells,indexStationNames,hasNearbyStationName} from './labelCollision';
 import {markRender} from './rendering';
-import {attachSmartPreview,type HoverHint} from './mapSmartPreview';
+import {attachSmartPreview,draftStationAt,type HoverHint} from './mapSmartPreview';
 import {magneticStation,recommendedDepotSites} from './intuitive';
 import {showNetwork} from './campaign/state';
 import {attachCamera} from './camera';
@@ -22,7 +22,7 @@ import maplibregl,{type Map as MLMap,type GeoJSONSource,type MapMouseEvent} from
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type {Feature,FeatureCollection,Geometry} from 'geojson';
 import type {HistoryData,HistoryStation,Point,Blueprint,Line,HistoryRecord} from './types';
-import {useStore} from './store';
+import {previewDraftMove,useStore} from './store';
 import {allBuildingBoxes,setRoadCorridors,setStationWaters,stationPolygon,curve,evaluateSegment,offset,midpoint,visibleHistory,dateForYear,TRACKS,defaultExits,distance,totals,isLoop} from './engine';
 const collection=(features:Feature[]):FeatureCollection=>({type:'FeatureCollection',features});
 const geo=(type:Geometry['type'],coordinates:unknown,properties:Record<string,unknown>):Feature=>({type:'Feature',geometry:{type,coordinates} as Geometry,properties});
@@ -34,7 +34,7 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
  const container=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),map=useRef<MLMap|null>(null),historyRef=useRef(history),refresh=useRef<()=>void>(()=>{});
  const storyLookup=useMemo(()=>spatial?createStationStories(history,spatial):null,[history,spatial]);
  const [hover,setHover]=useState<HoverHint|null>(null),hoverNode=useRef<HTMLDivElement>(null),rubberNode=useRef<HTMLDivElement>(null),hoverPosition=useRef<HoverHint|null>(null);
- const positionHint=(v:HoverHint)=>{hoverPosition.current=v;if(hoverNode.current)hoverNode.current.style.transform=`translate3d(${v.x}px,${v.y}px,0) translate(-50%,-100%)`;if(rubberNode.current&&v.rubber)rubberNode.current.style.transform=`translate3d(${v.rubber.x}px,${v.rubber.y+20}px,0) translateX(-50%)`;};
+ const positionHint=(v:HoverHint)=>{hoverPosition.current=v;if(hoverNode.current)hoverNode.current.style.transform=`translate3d(${v.x}px,${v.y}px,0) translate(-50%,-100%)`;if(rubberNode.current&&v.rubber)rubberNode.current.style.transform=`translate3d(${v.rubber.x}px,${v.rubber.y}px,0) translateX(-50%)`;};
  useLayoutEffect(()=>{if(hoverPosition.current)positionHint(hoverPosition.current);},[hover]);
  const [ready,setReady]=useState(false),[magnet,setMagnet]=useState<{x:number;y:number;name:string}|null>(null),[terminal,setTerminal]=useState<{x:number;y:number;line:Line;id:string}|null>(null);
  historyRef.current=history;
@@ -83,9 +83,13 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    if(s.xray||zoom>=15)for(const d of bp.depots){label(d.polygon[0],d.name,12,'#ddc18a',true);}
    if(s.xray||zoom>=15)for(const p of bp.passages)label(p.points.at(-1)!,p.kind==='transfer'?'付费区换乘':'无障碍出入口',10,p.kind==='transfer'?'#cfafff':'#9bdff5',true,17,400,true);
   };
+  let drawnNetwork:Blueprint|undefined;
   function blueprintLayers(){
    if(!m.getSource('blueprint'))return;const s=useStore.getState(),bp=preview||s.blueprint,features:Feature[]=[],footprints:Feature[]=[],controls:Feature[]=[];
-   for(const l of bp.lines){const inspect=s.tool==='select'&&(l.stations.some(st=>st.id===s.selection?.id)||l.segments.some(seg=>seg.id===s.selection?.id));for(const sg of l.segments){const v=evaluateSegment(l,sg);features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method,bottleneck:inspect&&isCurveBottleneck(l,sg),draftTunnel:s.tool==='build'&&l.id===s.activeLine&&(v.method==='tunnel'||v.method==='cut')}));
+   for(const l of bp.lines){const inspect=s.tool==='select'&&(l.stations.some(st=>st.id===s.selection?.id)||l.segments.some(seg=>seg.id===s.selection?.id));for(const sg of l.segments){
+    // A station drag only needs the geometry for explicitly laid rail.
+    const v=s.draggingStation&&sg.method!=='auto'?{...curve(l,sg),method:sg.method,demolition:0,hits:[]}:evaluateSegment(l,sg);
+    features.push(geo('LineString',v.points,{kind:'rail',id:sg.id,color:l.color,method:v.method,bottleneck:inspect&&isCurveBottleneck(l,sg),draftTunnel:s.tool==='build'&&l.id===s.activeLine&&(v.method==='tunnel'||v.method==='cut')}));
     if(s.xray&&s.selection?.id===sg.id){controls.push(geo('Point',sg.control,{kind:'control',id:sg.id,color:l.color}));features.push(geo('LineString',[l.stations.find(st=>st.id===sg.from)!.position,sg.control,l.stations.find(st=>st.id===sg.to)!.position],{kind:'guide',color:'#91abb5'}));if(v.demolition)for(const b of v.hits)footprints.push(geo('Polygon',[[[b[1],b[2]],[b[3],b[2]],[b[3],b[4]],[b[1],b[4]],[b[1],b[2]]]],{kind:'demolition',color:'#ff765f'}));}}
     for(const st of l.stations){features.push(geo('Point',st.position,{kind:'station',id:st.id,color:l.color}));footprints.push(geo('Polygon',[stationPolygon(st)],{kind:'hall',id:st.id,color:l.color}));
      if(s.xray){st.exits.forEach((p,i)=>{features.push(geo('LineString',[st.position,p],{kind:'entrance',color:'#a2cbdc'}));features.push(geo('Point',p,{kind:'exit',color:'#a2cbdc'}));});
@@ -102,8 +106,17 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    for(const d of bp.depots){footprints.push(geo('Polygon',[[...d.polygon,d.polygon[0]]],{kind:'depot',id:d.id,color:'#d7bc83'}));if(d.connection)features.push(geo('LineString',[d.polygon[0],d.connection.point],{kind:'depot-link',color:'#d7bc83'}));}
    if(s.depotDraft.length)features.push(geo('LineString',s.depotDraft.length===1?[s.depotDraft[0],s.depotDraft[0]]:s.depotDraft,{kind:'guide',color:'#e4c585'}));
    if(dragPassage){const a=bp.lines.flatMap(l=>l.stations).find(st=>st.id===dragPassage!.from);if(a)features.push(geo('LineString',[stationPolygon(a)[1],dragPassage.end],{kind:'transfer',color:s.tool==='transfer'?'#cfafff':'#a2e0f4'}));}
-   window.dispatchEvent(new CustomEvent('sz-preview',{detail:preview?totals(preview):null}));
-   const g=useCampaign.getState(),existing:Feature[]=[];if(g.planning&&g.game)for(const l of g.game.network.lines){for(const sg of l.segments)existing.push(geo('LineString',curve(l,sg).points,{color:l.color,id:sg.id,kind:'rail'}));for(const st of l.stations)existing.push(geo('Point',st.position,{color:l.color,id:st.id,kind:'station'}));}setData(m,'existing-network',existing);
+   if(!s.draggingStation)window.dispatchEvent(new CustomEvent('sz-preview',{detail:preview?totals(preview):null}));
+   const g=useCampaign.getState(),network=g.planning?g.game?.network:undefined;
+   if(drawnNetwork!==network){
+    drawnNetwork=network;
+    const existing:Feature[]=[];
+    for(const l of network?.lines||[]){
+     for(const sg of l.segments)existing.push(geo('LineString',curve(l,sg).points,{color:l.color,id:sg.id,kind:'rail'}));
+     for(const st of l.stations)existing.push(geo('Point',st.position,{color:l.color,id:st.id,kind:'station'}));
+    }
+    setData(m,'existing-network',existing);
+   }
    if(s.tool==='depot'){const sites=recommendedDepotSites();setData(m,'depot-sites',sites.flatMap((poly,i)=>[geo('Polygon',[[...poly,poly[0]]],{name:'推荐空地 '+(i+1)}),geo('Point',midpoint(poly[0],poly[2]),{name:'推荐空地 '+(i+1)})]));}else setData(m,'depot-sites',[]);
    setData(m,'blueprint',features);setData(m,'halls',footprints);setData(m,'controls',controls);drawLabels();
   }
@@ -205,9 +218,53 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   });
   m.on('pitch',()=>window.dispatchEvent(new CustomEvent('sz-pitch',{detail:m.getPitch()})));m.on('move',drawLabels);m.on('resize',drawLabels);m.on('moveend',()=>{clearTimeout(buildingTimer);buildingTimer=setTimeout(()=>void loadBuildings(),120);drawLabels();});
   let leftGesture:{start:Point;max:number}|null=null,leftDragged=false;
-  const downPointer=(e:MouseEvent)=>{if(e.button===0){leftGesture={start:[e.clientX,e.clientY],max:0};leftDragged=false;}};
-  const movePointer=(e:MouseEvent)=>{if(leftGesture)leftGesture.max=Math.max(leftGesture.max,Math.hypot(e.clientX-leftGesture.start[0],e.clientY-leftGesture.start[1]));};
-  const upPointer=(e:MouseEvent)=>{if(e.button===0&&leftGesture){leftDragged=!isShortClick(leftGesture.start,[e.clientX,e.clientY],leftGesture.max);leftGesture=null;}};
+  const stationAt=(point:Point)=>{
+   const s=useStore.getState();
+   return draftStationAt(m,s.blueprint.lines.find(line=>line.id===s.activeLine),point);
+  };
+  let held:string|undefined,dragFrame=0,dragPoint:Point;
+  const screenPoint=(e:MouseEvent):Point=>{
+   const rect=m.getCanvas().getBoundingClientRect();
+   return [e.clientX-rect.left,e.clientY-rect.top];
+  };
+  const pointerLocation=(e:MouseEvent):Point=>m.unproject(screenPoint(e)).toArray();
+  const releaseDraft=()=>{
+   if(!held)return;
+   cancelAnimationFrame(dragFrame);dragFrame=0;
+   held=undefined;preview=null;m.dragPan.enable();m.getCanvas().style.cursor='';
+   if(!useStore.getState().draggingStation)return;
+   useStore.setState({draggingStation:undefined});
+   blueprintLayers();
+  };
+  window.addEventListener('blur',releaseDraft);
+  const downPointer=(e:MouseEvent)=>{if(e.button===0){leftGesture={start:[e.clientX,e.clientY],max:0};leftDragged=false;
+   if(useStore.getState().tool==='build'){
+    held=stationAt(screenPoint(e))?.id;
+    if(held)m.dragPan.disable();
+   }
+  }};
+  const movePointer=(e:MouseEvent)=>{if(leftGesture)leftGesture.max=Math.max(leftGesture.max,Math.hypot(e.clientX-leftGesture.start[0],e.clientY-leftGesture.start[1]));
+   if(held&&leftGesture&&leftGesture.max>=5){
+    const s=useStore.getState();
+    if(!s.draggingStation)s.set({draggingStation:held});
+    dragPoint=pointerLocation(e);
+    if(!dragFrame)dragFrame=requestAnimationFrame(()=>{
+     dragFrame=0;
+     if(!held)return;
+     const move=previewDraftMove(useStore.getState(),held,dragPoint);
+     preview=move.blueprint||null;
+     m.getCanvas().style.cursor=move.reason?'not-allowed':'grabbing';
+     blueprintLayers();
+    });
+   }
+  };
+  const upPointer=(e:MouseEvent)=>{if(e.button===0&&leftGesture){leftDragged=!isShortClick(leftGesture.start,[e.clientX,e.clientY],leftGesture.max);leftGesture=null;
+   if(held&&leftDragged){
+    const reason=useStore.getState().moveDraftStation(held,pointerLocation(e));
+    if(reason)window.dispatchEvent(new CustomEvent('sz-build-notice',{detail:reason}));
+   }
+   releaseDraft();
+  }};
   m.getCanvasContainer().addEventListener('mousedown',downPointer,true);window.addEventListener('mousemove',movePointer,true);window.addEventListener('mouseup',upPointer,true);
   const hit=(e:MapMouseEvent,layers:string[])=>m.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:layers.filter(id=>m.getLayer(id))})[0];
   const select=(kind:'station'|'segment'|'depot',id:string,point?:Point)=>{const s=useStore.getState();s.set({selection:kind==='segment'?{kind,id,point}:{kind,id},xray:true,tool:'select',notice:kind==='station'?'站厅精修 · 拖动金色旋转点 · 从站厅拉出通道':kind==='segment'?'区间精修 · 拖动青色控制点调整曲线':'车辆段 · 连接正线以启用驻车位'});if(kind==='station'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===id);if(st)m.easeTo({center:st.position,zoom:15.35,pitch:40,duration:700,padding:{top:0,bottom:0,left:0,right:300}});}};
@@ -216,7 +273,11 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    if(s.tool==='select'&&!s.xray&&operations.enabled&&(operations.followMode||['iso','iso30'].includes(operations.layer)))return;
    if(s.tool==='build'){
     const draft=s.blueprint.lines.find(line=>line.id===s.activeLine);
-    const nearStation=draft?.stations.some(st=>{const q=m.project(st.position);return Math.hypot(q.x-e.point.x,q.y-e.point.y)<14;});
+    const nearStation=stationAt([e.point.x,e.point.y]);
+    if(draft&&nearStation){
+     if(!draft.extension&&nearStation===draft.stations[0]&&draft.stations.length>=3&&!isLoop(draft))s.addStation(nearStation.position);
+     return;
+    }
     if(draft&&!nearStation){
      const section=m.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:['rail']})
       .find(feature=>draft.segments.some(segment=>segment.id===feature.properties?.id));
@@ -246,10 +307,16 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
    const rail=hit(e,['rail']);if(rail?.properties?.id){select('segment',rail.properties.id,p);return;}
    const gh=hit(e,['ghost-dot','ghost-line']);if(gh?.properties?.id)s.set({selection:{kind:'history',id:gh.properties.id,stationId:gh.properties.stationId},xray:false,notice:'史实深圳 · 查阅站点与分期档案'});
   });
-  m.on('dblclick',e=>{const s=useStore.getState(),g=useCampaign.getState(),l=s.blueprint.lines.find(l=>l.id===s.activeLine);if(s.tool==='build'&&l&&l.stations.length>=2&&distance(l.stations.at(-1)!.position,[e.lngLat.lng,e.lngLat.lat])<220&&g.game)g.adopt(g.game.active);});
+  m.on('dblclick',e=>{const s=useStore.getState(),g=useCampaign.getState(),l=s.blueprint.lines.find(l=>l.id===s.activeLine);if(s.tool==='build'&&l&&l.stations.length>=2&&distance(l.stations.at(-1)!.position,[e.lngLat.lng,e.lngLat.lat])<220&&g.game){
+   e.preventDefault();
+   window.dispatchEvent(new CustomEvent('sz-build-notice',{detail:'草稿已就绪 · 请在底部选择「分期动工」或「抢工立通」'}));
+   const payments=document.querySelector<HTMLElement>('.atlas-build-payments');
+   (payments?.querySelector<HTMLButtonElement>('button:enabled')||payments)?.focus({preventScroll:true});
+  }});
   const shortRight=()=>{const s=useStore.getState();if(s.tool==='depot')s.set({depotDraft:s.depotDraft.slice(0,-1)});else if(s.tool==='build')s.withdraw();else if(s.tool!=='select')s.finish();};window.addEventListener('sz-right-short',shortRight);
-  m.on('mousedown',e=>{if(e.originalEvent.button!==0)return;const s=useStore.getState();if(s.tool==='select'&&!useOperations.getState().followMode&&!['iso','iso30'].includes(useOperations.getState().layer)){const c=useCampaign.getState().game;const line=c?.network.lines.find(l=>!isLoop(l)&&[l.stations[0],l.stations.at(-1)].some(st=>st&&distance(st.position,[e.lngLat.lng,e.lngLat.lat])<140));if(line){const st=[line.stations[0],line.stations.at(-1)!].sort((a,b)=>distance(a.position,[e.lngLat.lng,e.lngLat.lat])-distance(b.position,[e.lngLat.lng,e.lngLat.lat]))[0];terminalDrag={line,id:st.id,start:st.position};m.dragPan.disable();}}const h=hit(e,['controls']);if(h?.properties?.kind==='control'){drag={id:h.properties.id,p:[e.lngLat.lng,e.lngLat.lat]};m.dragPan.disable();e.preventDefault();}else if(h?.properties?.kind==='rotation'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===h.properties.id)!;dragAngle={id:st.id,angle:st.angle};m.dragPan.disable();e.preventDefault();}else if((s.tool==='entrance'||s.tool==='transfer')&&e.originalEvent.shiftKey){const st=hit(e,['stations','hall-fill']);if(st?.properties?.id){dragPassage={from:st.properties.id,end:[e.lngLat.lng,e.lngLat.lat]};m.dragPan.disable();e.preventDefault();}}});
+  m.on('mousedown',e=>{if(e.originalEvent.button!==0)return;const s=useStore.getState();if(s.tool==='build')return;if(s.tool==='select'&&!useOperations.getState().followMode&&!['iso','iso30'].includes(useOperations.getState().layer)){const c=useCampaign.getState().game;const line=c?.network.lines.find(l=>!isLoop(l)&&[l.stations[0],l.stations.at(-1)].some(st=>st&&distance(st.position,[e.lngLat.lng,e.lngLat.lat])<140));if(line){const st=[line.stations[0],line.stations.at(-1)!].sort((a,b)=>distance(a.position,[e.lngLat.lng,e.lngLat.lat])-distance(b.position,[e.lngLat.lng,e.lngLat.lat]))[0];terminalDrag={line,id:st.id,start:st.position};m.dragPan.disable();}}const h=hit(e,['controls']);if(h?.properties?.kind==='control'){drag={id:h.properties.id,p:[e.lngLat.lng,e.lngLat.lat]};m.dragPan.disable();e.preventDefault();}else if(h?.properties?.kind==='rotation'){const st=s.blueprint.lines.flatMap(l=>l.stations).find(st=>st.id===h.properties.id)!;dragAngle={id:st.id,angle:st.angle};m.dragPan.disable();e.preventDefault();}else if((s.tool==='entrance'||s.tool==='transfer')&&e.originalEvent.shiftKey){const st=hit(e,['stations','hall-fill']);if(st?.properties?.id){dragPassage={from:st.properties.id,end:[e.lngLat.lng,e.lngLat.lat]};m.dragPan.disable();e.preventDefault();}}});
   m.on('mousemove',e=>{const s=useStore.getState(),p:Point=[e.lngLat.lng,e.lngLat.lat];
+   if(held)return;
    if(isAtlasCampaign()){const st=s.tool==='build'?undefined:referenceStation(p),old=useReference.getState().hover;
     if(st){const q=m.project(st.position);if(old?.station!==st||Math.abs(old.x-q.x)>2||Math.abs(old.y-q.y)>2)useReference.setState({hover:{station:st,x:q.x,y:q.y}});}
     else if(old)useReference.setState({hover:null});
@@ -258,9 +325,9 @@ function MapView({history,spatial}:{history:HistoryData;spatial?:SpatialContext}
   const clearStory=()=>useReference.setState({hover:null});
   m.getCanvas().addEventListener('mouseleave',clearStory);
   const unsubReference=useReference.subscribe((r,p)=>{if(r.records!==p.records&&m.getSource('ghost'))ghostLayers();});
-  const unsubscribe=useStore.subscribe((s,p)=>{if(m.getLayer('land')){if(s.blueprint!==p.blueprint||s.selection!==p.selection||s.xray!==p.xray||s.depotDraft!==p.depotDraft||s.tool!==p.tool)blueprintLayers();if(s.ghost!==p.ghost||s.year!==p.year)ghostLayers();if(s.theme!==p.theme||s.xray!==p.xray||s.year!==p.year||s.cityColors!==p.cityColors)theme();if(s.tool!==p.tool){if(s.tool!=='build'){setMagnet(null);setData(m,'magnetic',[]);}setTerminal(null);m.dragPan.enable();}}});
+  const unsubscribe=useStore.subscribe((s,p)=>{if(m.getLayer('land')){if(s.blueprint!==p.blueprint||s.selection!==p.selection||s.xray!==p.xray||s.depotDraft!==p.depotDraft||s.tool!==p.tool)blueprintLayers();if(s.ghost!==p.ghost||s.year!==p.year)ghostLayers();if(s.theme!==p.theme||s.xray!==p.xray||s.year!==p.year||s.cityColors!==p.cityColors)theme();if(s.tool!==p.tool){releaseDraft();if(s.tool!=='build'){setMagnet(null);setData(m,'magnetic',[]);}setTerminal(null);m.dragPan.enable();}}});
   const unsubCampaign=useCampaign.subscribe((g,p)=>{if(g.planning!==p.planning||g.game?.network!==p.game?.network)blueprintLayers();if(g.game?.network!==p.game?.network||g.game?.year!==p.game?.year||g.game?.tod.length!==p.game?.tod.length){if(m.getSource('buildings'))growBuildings();}});
-  return ()=>{canceled=true;cancelAnimationFrame(labelFrame);clearTimeout(buildingTimer);m.getCanvasContainer().removeEventListener('mousedown',downPointer,true);window.removeEventListener('mousemove',movePointer,true);window.removeEventListener('mouseup',upPointer,true);unsubReference();m.getCanvas().removeEventListener('mouseleave',clearStory);cleanupCamera();cleanupSmart?.();cleanupLiving?.();unsubCampaign();window.removeEventListener('sz-right-short',shortRight);window.__SZ_READY=false;unsubscribe();cleanupOperations?.();m.remove();map.current=null;};
+  return ()=>{cancelAnimationFrame(dragFrame);window.removeEventListener('blur',releaseDraft);canceled=true;cancelAnimationFrame(labelFrame);clearTimeout(buildingTimer);m.getCanvasContainer().removeEventListener('mousedown',downPointer,true);window.removeEventListener('mousemove',movePointer,true);window.removeEventListener('mouseup',upPointer,true);unsubReference();m.getCanvas().removeEventListener('mouseleave',clearStory);cleanupCamera();cleanupSmart?.();cleanupLiving?.();unsubCampaign();window.removeEventListener('sz-right-short',shortRight);window.__SZ_READY=false;unsubscribe();cleanupOperations?.();m.remove();map.current=null;};
  },[]);
  return <>{hover&&<><div className={'station-hover '+(hover.blocked?'blocked':hover.transfer?'transfer':'')} ref={hoverNode} data-atlas-chrome role="status"><b>{hover.message}</b><span>{hover.detail}</span>{hover.reference&&storyLookup&&<span className="build-hover-story" data-testid="station-story"><strong>{hover.reference.name}</strong> · {storyLookup(hover.reference).text}</span>}</div>{hover.rubber&&<div className="rubber-label" ref={rubberNode} data-atlas-chrome>{hover.rubber.text}</div>}</>}{magnet&&<div className="magnetic-hint" style={{left:magnet.x,top:magnet.y-70}}><b>{magnet.name}</b><span>共站换乘 · 自动连通站内通道</span></div>}{terminal&&<button className="terminal-extend glass" style={{left:terminal.x,top:terminal.y-47}} onClick={()=>{useStore.getState().extendLine(terminal.line,terminal.id);setTerminal(null);}}>+ 延伸此线</button>}<div ref={container} className="map" role="region" aria-label="深圳实时轨道建造地图" data-testid="map"/><canvas ref={canvas} className="map-labels"/>{!ready&&<div className="map-loading"><span className="loading-orbit"/><strong>正在铺开深圳</strong><p>加载本地城市沙盘</p></div>}</>;
 }

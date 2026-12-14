@@ -145,7 +145,8 @@ export function standardDepot(bp:Blueprint,line:Line):Depot|undefined{
 }
 export const pathLength=(points:Point[])=>points.slice(1).reduce((s,p,i)=>s+distance(points[i],p),0);
 export const stationCivilCost=(s:Station)=>s.platform/140*1.8+({none:0,single:.12,double:.24,turnback:.6,passing:1.2,link:.8}[s.trackwork]);
-export function totals(b:Blueprint){const portions={elevated:0,surface:0,cut:0,tunnel:0};let length=0,demolition=0,track=0,stations=0;for(const l of b.lines){for(const s of l.segments){const v=evaluateSegment(l,s);length+=v.length;demolition+=v.demolition;track+=v.cost;portions[v.method]+=v.length;}for(const s of l.stations)stations+=stationCivilCost(s);}const passages=b.passages.reduce((sum,p)=>sum+pathLength(p.points)*.00065,0),depots=b.depots.reduce((sum,d)=>sum+area(d.polygon)*.000008+(d.connection?distance(d.connection.point,d.polygon[0])*.0003:0),0);return {length,demolition,portions,track,stations,passages,depots,cost:track+stations+passages+depots};}
+export const passageCost=(length:number)=>length*.00065;
+export function totals(b:Blueprint){const portions={elevated:0,surface:0,cut:0,tunnel:0};let length=0,demolition=0,track=0,stations=0;for(const l of b.lines){for(const s of l.segments){const v=evaluateSegment(l,s);length+=v.length;demolition+=v.demolition;track+=v.cost;portions[v.method]+=v.length;}for(const s of l.stations)stations+=stationCivilCost(s);}const passages=b.passages.reduce((sum,p)=>sum+passageCost(pathLength(p.points)),0),depots=b.depots.reduce((sum,d)=>sum+area(d.polygon)*.000008+(d.connection?distance(d.connection.point,d.polygon[0])*.0003:0),0);return {length,demolition,portions,track,stations,passages,depots,cost:track+stations+passages+depots};}
 export function paidTransfers(bp:Blueprint){
  const links=new Map<string,{length:number;points:Point[]}>();
  for(const passage of bp.passages){

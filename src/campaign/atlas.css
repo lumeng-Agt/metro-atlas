@@ -187,10 +187,42 @@
 .atlas-dispatch>*{min-width:0}
 .atlas-dispatch>header{position:sticky;top:-13px;z-index:1;background:var(--atlas-paper);padding:10px 0 4px;margin-top:-10px}
 .dispatch-storage{font-variant-numeric:tabular-nums}
+.fleet-plan,.fleet-limit,.fleet-buy,.station-rename,.gap-radar{font-variant-numeric:tabular-nums;font-size:11px}
+.atlas-dispatch .fleet-plan{color:var(--atlas-accent);font-weight:600}
+.fleet-limit,.fleet-buy,.station-rename,.gap-radar>div{display:flex;align-items:center;gap:5px}
+.fleet-limit,.station-rename{justify-content:space-between}
+.station-rename h2{overflow-wrap:anywhere}
+.station-rename input{min-width:0;flex:1;padding:5px 8px;font-size:14px;background:var(--atlas-soft);border:1px solid var(--atlas-edge);border-radius:6px}
+.atlas-app .fleet-buy button,.atlas-app .station-rename button,.atlas-app .gap-radar button,.atlas-app .fleet-limit select{
+ min-height:27px;padding:4px 7px;border-radius:7px;border:1px solid var(--atlas-edge);font-size:11px}
+.fleet-buy button{flex:auto}
+.atlas-app .fleet-buy button{padding-inline:4px}
+.atlas-app .fleet-buy .fleet-fill{background:var(--atlas-accent);color:var(--atlas-on)}
+.gap-radar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
+.gap-radar>div{grid-column:1/-1;border-top:1px solid var(--atlas-edge);padding:5px 0}
+.gap-radar>div>div{flex:1;display:grid;gap:2px}
+.gap-radar>div b{color:var(--atlas-copper);font-size:12px}
+.atlas-app .atlas-mandate .atlas-actions{gap:4px}
+.atlas-app .atlas-mandate .atlas-actions button{padding-inline:5px;font-size:11px}
+.atlas-app .station-hover{max-width:354px;overflow:hidden;padding:9px 12px}
+.atlas-app .station-hover b,.atlas-app .station-hover span{overflow:hidden;text-overflow:ellipsis}
+.atlas-app .rubber-label{max-width:296px;line-height:17px}
+.atlas-app .atlas-ribbon{width:max-content;max-width:calc(100vw - 32px);gap:5px;padding:3px 7px;min-height:40px;flex-wrap:wrap;justify-content:center}
+.atlas-app .atlas-ribbon select{max-width:120px;padding:5px 6px}
+.atlas-app .atlas-ribbon .atlas-open-with-alternative{padding-block:2px}
+.atlas-app .atlas-ribbon .atlas-build-payments button{font-size:11px}
+.atlas-app:has(.atlas-ribbon) .atlas-toast{bottom:136px;padding:6px 10px;font-size:12px;pointer-events:none}
+.atlas-app .atlas-compare{width:222px;padding:5px 7px}
+.atlas-app .atlas-compare .atlas-table :is(th,td){padding:1px 2px}
+.atlas-app .atlas-compare th:first-child{width:34%}
+.atlas-app .station-hover span{margin-top:4px}
+.atlas-app .station-hover .build-hover-story{max-width:249px}
+.atlas-app .atlas-ribbon button{min-height:28px;padding:5px 6px}
+.atlas-app .atlas-ribbon .atlas-line-name{width:82px}
 .dispatch-tod,.dispatch-depots[open]{display:grid;gap:4px}
 .dispatch-depots button,.dispatch-tod button{justify-content:flex-start;min-height:28px;padding:5px 7px;font-size:11px;max-width:100%;white-space:normal;text-align:left}
 .dispatch-depots button{margin-top:4px;width:100%}
-.atlas-app .station-hover .build-hover-story{max-width:285px;white-space:normal;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.atlas-app .station-hover .build-hover-story{white-space:normal;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 @media(max-width:1200px){.atlas-lens-legend{bottom:82px;max-width:calc(100vw - 300px)}.atlas-tools .atlas-lens{gap:2px}.atlas-tools .atlas-lens select{max-width:91px}}
 
 @media(max-width:1200px){.atlas-mandate{width:225px}.atlas-ribbon{max-width:calc(100vw - 40px);flex-wrap:wrap}.atlas-app .atlas-mandate>p{display:none}}

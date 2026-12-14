@@ -1,4 +1,4 @@
-import {TOD_TIERS,TRAIN_PRICE,lineSchedule,trainPrice,type Schedule,type TodTier,type YService,type Snapshot,type FarePolicy,fareFactorsValid} from '../simulation/types';
+import {validActiveLimit,TOD_TIERS,TRAIN_PRICE,lineSchedule,trainPrice,type Schedule,type TodTier,type YService,type Snapshot,type FarePolicy,fareFactorsValid} from '../simulation/types';
 import {reachableStationsIn30Min} from './mandateTravel';
 import {civicRating,computeCivicSatisfaction} from './civic';
 import {ALL_HOTSPOTS} from '../cityData';
@@ -7,12 +7,12 @@ import {isInsideShenzhenMainland} from '../shenzhenBorder';
 import {ALL_MANDATES,monthNumber,updateMandates,type MandateProgress} from './mandates';
 import {hasTurnback,scheduleError,throughJunction,yJunction} from '../simulation/kernel';
 import {cityPulse,pulseReward,incidentReward,selectNetworkIncident,type PulseObservation,type IncidentObservation} from './pulses';
-import {atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,crossPlatformSet,CROSS_PLATFORM_PRICE} from '../interchanges';
+import {paidComponents,unpaidInterchangeGaps,atriumGroups,hubCluster,HUB_UPGRADE_PRICE,crossPlatformPeers,crossPlatformSet,CROSS_PLATFORM_PRICE} from '../interchanges';
 import {isActiveWork,workTerms} from '../engineeringWork';
-import {commission} from '../intuitive';
+import {connectMagnet,commission} from '../intuitive';
 import {emptyProgress,evaluateObjectives,OBJECTIVES,type ObjectiveProgress} from './objectives';
 import type {Blueprint,HistoryData,HistoryRecord,Line,Formation,Method,Point,Station,Trackwork,Segment,EngineeringWork,WorkMode} from '../types';
-import {blank,makeStation,midpoint,offset,totals,distance,validateBlueprint,defaultExits,curve,trackBoundary,standardDepot,uid,evaluateSegment,pointSegment,stationCivilCost,FORMATIONS,isLoop,depotConnection,belowIcGap,icSpacingError,icAvailable,IC_MIN_GAP,IC_SPACING_HINT,paidTransfers,transferKey,transferStatus,isCurveBottleneck,local,affectedBuildings} from '../engine';
+import {stationBoundary,bayTunnel,passageCost,blank,makeStation,midpoint,offset,totals,distance,validateBlueprint,defaultExits,curve,trackBoundary,standardDepot,uid,evaluateSegment,pointSegment,stationCivilCost,FORMATIONS,isLoop,depotConnection,belowIcGap,icSpacingError,icAvailable,IC_MIN_GAP,IC_SPACING_HINT,paidTransfers,transferKey,transferStatus,isCurveBottleneck,local,affectedBuildings} from '../engine';
 export const ERAS=[{year:1998,title:'特区起步',sub:'从白纸上画下第一条地铁',grant:180},{year:2004,title:'一期通车',sub:'罗湖—世界之窗 · 福民—少年宫',grant:260},{year:2011,title:'大运五线成网',sub:'北站枢纽与关内外潮汐通勤',grant:480},{year:2016,title:'三期快线时代',sub:'八线接管 · 车公庙与西部科技园',grant:720},{year:2022,title:'东部快线',sub:'岗厦北与东部大网',grant:950},{year:2026,title:'现状全网接管',sub:'2026.10.01 · 全网运营与五期建设',grant:1200}];
 const key=(r:HistoryRecord)=>r.name.includes('6号线支线')?'6号线支线':(r.name.match(/\d+号线/)?.[0]||r.name);
 export function recordLine(r:HistoryRecord,id='history-'+r.id):Line {
@@ -25,6 +25,30 @@ export function recordLine(r:HistoryRecord,id='history-'+r.id):Line {
  }
  return {id,name:r.name,color:r.color,formation,stations,segments};
 }
+export function draftFromReference(network:Blueprint,record:HistoryRecord,year:number,infinite=false):Blueprint{
+ if(record.stations.length<2)throw Error('参考走线至少需要两站');
+ const draft=blank(),line=recordLine(record,uid());
+ draft.lines.push(line);
+ const targets=network.lines.filter(l=>l.stations.length>=2&&l.name!==key(record)&&l.name!==record.name).flatMap(l=>l.stations);
+ for(const station of line.stations){
+  const reason=stationBoundary(station.position);
+  if(reason)throw Error(station.name+' · '+reason);
+  const nearest=targets.map(target=>({target,gap:distance(station.position,target.position)}))
+   .filter(pair=>pair.gap<=220).sort((a,b)=>a.gap-b.gap)[0];
+  if(nearest)connectMagnet(draft,station,nearest.target);
+  const snappedReason=stationBoundary(station.position);
+  if(snappedReason)throw Error(station.name+' · '+snappedReason);
+ }
+ for(const [i,segment] of line.segments.entries()){
+  const a=line.stations[i],b=line.stations[(i+1)%line.stations.length];
+  if(distance(a.position,b.position)<350)throw Error(a.name+' 与 '+b.name+' 间距不足 350 米');
+  segment.control=midpoint(a.position,b.position);
+  if(bayTunnel(curve(line,segment).points))segment.method='tunnel';
+ }
+ validateNewRail(draft,year,infinite);
+ return validateBlueprint(draft);
+}
+
 export function provision(b:Blueprint){for(const l of b.lines){if(!l.stations.length||b.depots.some(d=>l.stations.some(s=>s.id===d.connection?.stationId)))continue;const s=l.stations[0],p=s.position;b.depots.push({id:l.id+'-base',name:l.name+'车辆基地',polygon:[offset(p,-220,-150),offset(p,220,-150),offset(p,220,150),offset(p,-220,150)],connection:{stationId:s.id,point:p}});}return b;}
 export function snapshot(h:HistoryData,year:number,asOf?:string):Blueprint {
  const date=asOf|| (year===2026?'2026-10-01':year+'-12-31'),all=h.records.filter(r=>r.date<=date&&['operated','opened_or_completed'].includes(r.status));const groups=new Map<string,HistoryRecord[]>();for(const r of all)groups.set(key(r),[...(groups.get(key(r))||[]),r]);const b=blank();
@@ -694,6 +718,41 @@ export function repayBond(c:Campaign,amount:number){
  return repayment;
 }
 
+export function stitchInterchangeGap(c:Campaign,fromId:string,toId:string){
+ const bp=c.network,find=(id:string)=>bp.lines.find(l=>l.stations.length>=2&&l.stations.some(s=>s.id===id));
+ const a=find(fromId),b=find(toId);
+ if(!a||!b||a===b)throw Error('请选择两条不同运营线的车站');
+ const from=a.stations.find(s=>s.id===fromId)!,to=b.stations.find(s=>s.id===toId)!;
+ const meters=distance(from.position,to.position),cost=passageCost(meters);
+ if(meters>600)throw Error('付费区通道不可超过 600 米');
+ const paid=paidComponents(bp);
+ if(paid.root(fromId)===paid.root(toId))throw Error('两站已在付费区内连通');
+ if(bp.passages.length>=5000)throw Error('付费区通道数量已达上限');
+ if(!c.infinite&&c.cash<cost)throw Error('换乘通道建设资金不足');
+ c.network={...bp,passages:[...bp.passages,{id:uid(),from:fromId,to:toId,kind:'transfer',points:[from.position,to.position]}]};
+ book(c,'CAPEX',from.name+' ↔ '+to.name+' · 接通付费区',-cost);
+ return cost;
+}
+
+export function stitchAllInterchangeGaps(c:Campaign,maxGap=450){
+ // Stage all construction and ledger changes together. A new passage may also
+ // close other gaps in the same hub, or reveal a second nearby pair.
+ if(!Number.isFinite(maxGap)||maxGap<0||maxGap>600)throw Error('换乘通道搜索范围应为 0–600 米');
+ const staged={...c,entries:[...c.entries]};
+ let cost=0,count=0;
+ while(true){
+  const gaps=unpaidInterchangeGaps(staged.network,maxGap);
+  if(!gaps.length)break;
+  const paid=paidComponents(staged.network);
+  for(const {from,to} of gaps)if(paid.join(from.id,to.id)){
+   cost+=stitchInterchangeGap(staged,from.id,to.id);
+   count++;
+  }
+ }
+ c.network=staged.network;c.entries=staged.entries;c.cash=staged.cash;
+ return {cost,count};
+}
+
 export function upgradeCrossPlatform(c:Campaign,stationA:string,stationB:string){
  const pair=crossPlatformPeers(c.network,stationA,c.crossPlatforms).find(peer=>peer.station.id===stationB);
  if(!pair)throw Error('同台换乘需连接 120 米内的两条异线运营站');
@@ -846,7 +905,7 @@ export function buildStandardDepot(c:Campaign,lineId:string){
 export function validateSave(v:unknown):Campaign {const c=structuredClone(v) as Campaign;if(c?.clockProgress!==undefined&&(!Number.isFinite(c.clockProgress)||c.clockProgress<0||c.clockProgress>=1))throw Error('世界时钟进度损坏');if(c?.guideDismissed!==undefined&&typeof c.guideDismissed!=='boolean')throw Error('引导进度损坏');if(!c||c.version!==3||!Number.isInteger(c.year)||c.year<1998||c.year>2200||!Number.isInteger(c.month)||c.month<0||c.month>11||!['A','B'].includes(c.active)||![c.cash,c.openingCash,c.debt,c.operatingHour].every(Number.isFinite)||c.debt<0||typeof c.infinite!=='boolean'||!Array.isArray(c.entries)||!Array.isArray(c.projects)||!Array.isArray(c.tod)||!Array.isArray(c.grants)||!Array.isArray(c.schedules))throw Error('存档结构不完整');if(c.pulse!==undefined&&(!c.pulse||c.pulse.month!==c.year*12+c.month||
  ![c.pulse.affectedStations,c.pulse.peakQueue].every(n=>Number.isInteger(n)&&n>=0)))throw Error('城市脉冲记录损坏');
  if(!(c.brief===null||Number.isInteger(c.brief))||c.grants.some(y=>!Number.isInteger(y)))throw Error('年代节点损坏');for(const cfg of c.schedules){if(!cfg||typeof cfg.lineId!=='string'||!(['peak','normal','low','cars','purchased','fare','perKm'] as const).every(k=>typeof cfg[k]==='number'&&Number.isFinite(cfg[k])&&(cfg[k] as number)>=0)||typeof cfg.express!=='boolean'||
- !fareFactorsValid(cfg)||
+ !validActiveLimit(cfg.activeLimit)||!fareFactorsValid(cfg)||
  cfg.shortTurnStart!==undefined&&typeof cfg.shortTurnStart!=='string'||
  cfg.expressStops!==undefined&&(!Array.isArray(cfg.expressStops)||cfg.expressStops.some(id=>typeof id!=='string')))throw Error('调度存档损坏');}c.objectives??={...emptyProgress(),claimed:OBJECTIVES.filter(o=>o.year<(c.year>=2022?2022:c.year>=2016?2016:c.year>=2011?2011:1998)).map(o=>o.id)};if(!Array.isArray(c.objectives.claimed)||c.objectives.claimed.some(id=>!OBJECTIVES.some(o=>o.id===id))||new Set(c.objectives.claimed).size!==c.objectives.claimed.length||![c.objectives.rail,c.objectives.share].every(n=>Number.isFinite(n)&&n>=0)||c.objectives.share>100||typeof c.objectives.lastReward!=='string')throw Error('阶段目标存档损坏');if(c.mandates){
  const keys=new Set(ALL_MANDATES.map(m=>m.id));

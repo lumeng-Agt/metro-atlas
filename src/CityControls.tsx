@@ -4,7 +4,8 @@ import {Search,X} from 'lucide-react';
 import {searchPlaces,type Place} from './places';
 import {useStore} from './store';
 import {resumeConstruction,useCampaign} from './campaign/state';
-import {activePhasedProjects,activeEngineeringWorks,projectInstallment,type Project} from './campaign/model';
+import {unpaidInterchangeGaps} from './interchanges';
+import {stitchAllInterchangeGaps,stitchInterchangeGap,activePhasedProjects,activeEngineeringWorks,projectInstallment,type Project} from './campaign/model';
 import {useOperations} from './simulation/client';
 import {lineSchedule,type LineStats} from './simulation/types';
 import {DIAGNOSTIC_QUEUE,rankLines,type LineOrder} from './simulation/diagnostics';
@@ -76,7 +77,23 @@ export const NetworkOverview=memo(function NetworkOverview({onResume,onDispatch,
  const sample=useOperations(s=>s.snapshot?.lines),[order,setOrder]=useState<LineOrder>('number');
  const stats=useMemo(()=>new Map(sample?.map(line=>[line.id,line])),[sample]);
  const draft=planning?bp:drafts?.[useCampaign.getState().game?.active||'A'];
+ const gaps=useMemo(()=>city?unpaidInterchangeGaps(city.network):[],[city?.network]);
+ const stitch=(gap?:typeof gaps[number])=>{
+  let cost=0;
+  useCampaign.getState().dispatch(c=>{cost=gap?stitchInterchangeGap(c,gap.from.id,gap.to.id):stitchAllInterchangeGaps(c).cost;});
+  onNotice?.(useCampaign.getState().error||'付费区已接通 · ¥'+cost.toFixed(2)+' 亿');
+ };
  return <div className="network-list">
+  {gaps.length>0&&<section className="gap-radar" data-testid="interchange-gaps">
+   <h3>出闸换乘断点 · {gaps.length} 处</h3>
+   <button className="atlas-primary" data-testid="stitch-all-gaps" onClick={()=>stitch()}>一键缝合全部</button>
+   {gaps.map(gap=><div key={gap.from.id+'-'+gap.to.id}>
+    <div><b>{gap.from.name}{!gap.sameName&&' ↔ '+gap.to.name}</b>
+     <small>{gap.fromLine.name} / {gap.toLine.name} · {Math.round(gap.distance)} m</small></div>
+    <button onClick={()=>onDispatch?.(gap.from)}>定位 ↗</button>
+    <button title={'¥'+gap.cost.toFixed(3)+' 亿'} onClick={()=>stitch(gap)}>接通</button>
+   </div>)}
+  </section>}
   {!!(projects.length+works.length)&&<section className="atlas-projects" aria-label="在建工程">
    <h3>在建工程 · {projects.length+works.length}</h3>
    {projects.map(project=>{
