@@ -1,0 +1,121 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="map" picking-mode="Ignore" />
+    <ui:VisualElement name="left" class="bar">
+        <ui:VisualElement name="brand" class="icon" />
+        <ui:Label text="深圳" class="city" />
+        <ui:Label name="scale" />
+        <ui:VisualElement class="rule" />
+        <ui:Button name="locate" text="快速定位" />
+    </ui:VisualElement>
+    <ui:VisualElement name="numbers" class="bar">
+        <ui:Label name="clock"/><ui:VisualElement class="rule"/>
+        <ui:Button name="money"><ui:Label class="key" text="现金"/><ui:Label name="cash" class="value"/></ui:Button>
+        <ui:VisualElement class="rule"/>
+        <ui:Label class="key" text="今日客流"/><ui:Label name="people" class="value"/>
+        <ui:VisualElement class="rule"/>
+        <ui:Label class="key" text="轨道分担"/><ui:Label name="share" class="value"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="right" class="bar">
+        <ui:Button name="time" text="日景" />
+        <ui:VisualElement class="rule" />
+        <ui:Button name="xray" text="地下透视" />
+        <ui:Button name="history" text="历史线网" />
+        <ui:VisualElement class="rule" />
+        <ui:Button name="mute" text="静音"/>
+        <ui:Button name="saveMenu" text="存档"/>
+        <ui:Button name="expert" text="标准模式"/><ui:Button name="stats" />
+    </ui:VisualElement>
+    <ui:Label name="notice" picking-mode="Ignore"/>
+    <ui:VisualElement name="storage" class="panel sheet">
+        <ui:Button name="save" text="保存当前城市"/>
+        <ui:Button name="load" text="读取手动存档"/>
+        <ui:Button name="restore" text="读取自动存档"/>
+        <ui:Button name="export" text="导出轨道年鉴"/>
+        <ui:Button name="home" text="返回主菜单"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="ledger" class="panel sheet">
+        <ui:VisualElement class="row"><ui:Label name="ledgerTitle" class="heading"/><ui:Button name="ledgerOff" text="×"/></ui:VisualElement>
+        <ui:VisualElement class="row tabs">
+            <ui:Button name="l0" text="收入"/><ui:Button name="l1" text="支出"/><ui:Button name="l2" text="城建债"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="period" class="row"><ui:Button name="current" text="本月累计"/><ui:Button name="last" text="上月结算"/></ui:VisualElement>
+        <ui:Label name="entry0" class="entry"/><ui:Label name="entry1" class="entry"/><ui:Label name="net" class="entry"/>
+        <ui:Label name="creditMood" class="entry"/>
+        <ui:VisualElement name="bonds" class="row"><ui:Button name="borrow" text="借入 50 亿"/><ui:Button name="repay" text="归还 50 亿"/></ui:VisualElement>
+        <ui:Label name="fareTitle" text="全网票价"/>
+        <ui:VisualElement class="row tabs" name="policies">
+            <ui:Button name="f0" text="惠民"/><ui:Button name="f1" text="均衡"/><ui:Button name="f2" text="商业"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="property" class="panel sheet">
+        <ui:VisualElement class="row"><ui:Label name="stopName" class="heading"/><ui:Button name="manage" text="调车"/><ui:Button name="stationOff" text="×"/></ui:VisualElement>
+        <ui:Label name="built" />
+        <ui:VisualElement class="row tabs" name="tiers">
+            <ui:Button name="t1" text="便民商业"/><ui:Button name="t2" text="枢纽综合体"/><ui:Button name="t3" text="站城超级塔"/>
+        </ui:VisualElement>
+        <ui:Label name="p0" class="entry"/><ui:Label name="p1" class="entry"/><ui:Label name="p2" class="entry"/>
+        <ui:Button name="invest" text="投资建设"/>
+        <ui:VisualElement name="linkPanel" class="extra">
+            <ui:Label text="地下付费换乘" class="subhead"/>
+            <ui:Button name="neighbor"/><ui:Button name="stitch" class="action"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="feed">
+        <ui:Button name="fold" text="市民动态  −"/>
+        <ui:Button name="post0" class="post"/><ui:Button name="post1" class="post"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="choices" class="panel"/>
+    <ui:VisualElement name="settings" class="panel">
+        <ui:Label text="画质预设" class="subhead"/>
+        <ui:VisualElement class="row switch"><ui:Button name="q0" text="流畅"/><ui:Button name="q1" text="均衡"/><ui:Button name="q2" text="精致"/></ui:VisualElement>
+        <ui:Label name="metrics"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="distance" picking-mode="Ignore">
+        <ui:Label name="metres"/>
+        <ui:VisualElement name="ruler"/>
+    </ui:VisualElement>
+    <ui:Button name="north"/>
+    <ui:VisualElement name="card" class="panel">
+        <ui:VisualElement class="row">
+            <ui:Label name="line"/><ui:Label name="fleet"/>
+            <ui:Button name="close" text="×"/>
+        </ui:VisualElement>
+        <ui:Label name="busy"/>
+        <ui:Label name="queue"/>
+        <ui:VisualElement class="row" name="dispatch">
+            <ui:Button name="d0" text="稀疏"/><ui:Button name="d1" text="均衡"/>
+            <ui:Button name="d2" text="加密"/><ui:Button name="d3" text="高峰满编"/>
+        </ui:VisualElement>
+        <ui:Label name="finance"/>
+        <ui:VisualElement name="precision" class="extra">
+            <ui:Label name="intervalTitle" class="subhead"/>
+            <ui:SliderInt name="interval" low-value="60" high-value="600" />
+            <ui:Label text="区间小交路   /   点击切换折返站" class="subhead"/>
+            <ui:VisualElement class="row switch"><ui:Button name="begin"/><ui:Label text="→"/><ui:Button name="end"/></ui:VisualElement>
+            <ui:Button name="short" class="action"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:ScrollView name="routes" class="panel"><ui:Label name="empty" text="尚无线网   /   按 B 修地铁"/></ui:ScrollView>
+    <ui:VisualElement name="foot">
+        <ui:VisualElement name="design" class="row">
+            <ui:Label text="敷设"/>
+            <ui:VisualElement class="row switch">
+                <ui:Button name="m0" text="自动"/><ui:Button name="m1" text="浅埋"/><ui:Button name="m2" text="盾构"/><ui:Button name="m3" text="高架"/><ui:Button name="m4" text="地面"/>
+            </ui:VisualElement>
+            <ui:Label text="车型"/>
+            <ui:VisualElement class="row switch">
+                <ui:Button name="v0" text="6A 普线 80"/><ui:Button name="v1" text="8A 大运量 80"/><ui:Button name="v2" text="城际快线 140"/>
+            </ui:VisualElement>
+            <ui:Label text="km/h"/>
+        </ui:VisualElement>
+        <ui:Label name="help" picking-mode="Ignore"/>
+        <ui:VisualElement name="dock">
+            <ui:Button name="build" text="修地铁  B"/><ui:Button name="list" text="线路一览"/>
+            <ui:Button name="undo" text="撤回"/><ui:Button name="open" text="建成通车"/>
+            <ui:VisualElement class="rule"/>
+            <ui:Button name="s0" text="暂停"/><ui:Button name="s1" text="1×"/>
+            <ui:Button name="s2" text="2×"/><ui:Button name="s3" text="4×"/><ui:Button name="s4" text="8×"/><ui:Button name="s5" text="16×"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:Label name="tip" picking-mode="Ignore"/>
+</ui:UXML>
